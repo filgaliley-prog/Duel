@@ -1,0 +1,2623 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>DUEL.IO — Аркадные дуэли на двоих</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            bgBase: '#090b10',
+            bgCard: '#111520',
+            bgElevated: '#181e2e',
+            borderSubtle: '#232b3e',
+            accentPurple: '#8b5cf6',
+            accentPurpleHover: '#7c3aed',
+            accentCyan: '#06b6d4',
+            player1: '#a855f7',
+            player2: '#22d3ee',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+    body {
+      background-color: #090b10;
+      color: #f1f5f9;
+      overflow-x: hidden;
+      background-image: 
+        radial-gradient(circle at 15% 15%, rgba(139, 92, 246, 0.08) 0%, transparent 45%),
+        radial-gradient(circle at 85% 85%, rgba(6, 182, 212, 0.08) 0%, transparent 45%);
+    }
+    .glass-panel {
+      background: rgba(17, 21, 32, 0.85);
+      backdrop-filter: blur(12px);
+      border: 1px solid #232b3e;
+    }
+    .neon-glow-purple {
+      box-shadow: 0 0 20px rgba(139, 92, 246, 0.25);
+    }
+    .neon-glow-cyan {
+      box-shadow: 0 0 20px rgba(34, 211, 238, 0.25);
+    }
+    .game-card {
+      transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .game-card:hover {
+      transform: translateY(-3px);
+      border-color: #8b5cf6;
+      box-shadow: 0 10px 25px -5px rgba(139, 92, 246, 0.2);
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #090b10;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #232b3e;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-purple-500/30">
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 transform -translate-y-2">
+    <div class="bg-slate-900/95 border border-purple-500/40 text-slate-100 px-4 py-2.5 rounded-xl shadow-2xl flex items-center gap-2.5 text-sm font-medium backdrop-blur-md">
+      <span id="toast-icon" class="w-2 h-2 rounded-full bg-purple-400"></span>
+      <span id="toast-msg">Уведомление</span>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="w-full border-b border-borderSubtle/80 bg-bgBase/80 backdrop-blur-md sticky top-0 z-40">
+    <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3 cursor-pointer" onclick="app.returnToHome()">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-purple-600 to-cyan-500 flex items-center justify-center shadow-lg shadow-purple-500/20">
+          <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+        </div>
+        <div>
+          <span class="font-extrabold tracking-tight text-lg bg-gradient-to-r from-white via-slate-200 to-slate-400 bg-clip-text text-transparent">DUEL<span class="text-purple-400">.IO</span></span>
+          <span class="hidden sm:inline-block ml-2 text-[11px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-md bg-bgElevated text-slate-400 border border-borderSubtle">Survival PvP</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <!-- Connection / Mode Indicator -->
+        <div id="header-status" class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-bgCard border border-borderSubtle text-xs font-medium text-slate-300">
+          <span id="status-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span id="status-text">Готов к игре</span>
+        </div>
+
+        <!-- Sound Toggle -->
+        <button id="btn-sound" onclick="sound.toggle()" title="Звуковые эффекты" class="p-2.5 rounded-xl bg-bgCard hover:bg-bgElevated border border-borderSubtle text-slate-300 hover:text-white transition">
+          <svg id="icon-sound-on" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+          </svg>
+          <svg id="icon-sound-off" class="w-5 h-5 hidden text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+          </svg>
+        </button>
+
+        <!-- Leave Room Button -->
+        <button id="btn-leave" onclick="app.returnToHome()" class="hidden px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 text-xs font-semibold transition">
+          Выйти
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="flex-1 w-full max-w-6xl mx-auto px-4 py-6 flex flex-col justify-center">
+
+    <!-- VIEW 1: LANDING / MODE SELECTION -->
+    <section id="view-landing" class="max-w-xl mx-auto w-full space-y-6">
+      <div class="text-center space-y-2.5">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-purple-500/10 border border-purple-500/25 text-purple-300 text-xs font-medium mb-1">
+          <span>⚡ 6 Аркадных игр на выживание</span>
+        </div>
+        <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+          Кто продержится <span class="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-cyan-400">дольше?</span>
+        </h1>
+        <p class="text-slate-400 text-sm sm:text-base max-w-md mx-auto">
+          Соревнуйтесь с другом в реальном времени по коду комнаты или за одним экраном. Одинаковые препятствия, одна попытка!
+        </p>
+      </div>
+
+      <!-- Mode Switcher Tabs -->
+      <div class="glass-panel p-1.5 rounded-2xl grid grid-cols-2 gap-1.5">
+        <button id="tab-online" onclick="app.setMode('online')" class="py-3 px-4 rounded-xl text-sm font-semibold transition flex items-center justify-center gap-2 bg-purple-600 text-white shadow-lg shadow-purple-600/25">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" />
+          </svg>
+          <span>Онлайн по коду</span>
+        </button>
+        <button id="tab-local" onclick="app.setMode('local')" class="py-3 px-4 rounded-xl text-sm font-semibold transition flex items-center justify-center gap-2 text-slate-400 hover:text-white hover:bg-bgElevated">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+          </svg>
+          <span>На одном ПК (2 игрока)</span>
+        </button>
+      </div>
+
+      <!-- ONLINE SETUP CARD -->
+      <div id="panel-online" class="glass-panel rounded-2xl p-6 space-y-5">
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Ваш никнейм</label>
+          <input id="input-nickname" type="text" maxlength="16" placeholder="Игрок 1" class="w-full px-4 py-3 rounded-xl bg-bgBase border border-borderSubtle focus:border-purple-500 focus:outline-none text-white font-medium text-sm transition" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          <button id="btn-create-room" onclick="online.createRoom()" class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-semibold text-sm shadow-lg shadow-purple-600/20 transition flex items-center justify-center gap-2">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            <span>Создать комнату</span>
+          </button>
+
+          <div class="flex gap-2">
+            <input id="input-room-code" type="text" maxlength="4" placeholder="КОД" class="w-24 text-center uppercase font-mono font-bold tracking-widest px-3 py-3 rounded-xl bg-bgBase border border-borderSubtle focus:border-cyan-400 focus:outline-none text-white text-sm" />
+            <button id="btn-join-room" onclick="online.joinRoom()" class="flex-1 py-3.5 px-4 rounded-xl bg-bgElevated hover:bg-slate-800 border border-borderSubtle hover:border-cyan-400/50 text-cyan-300 font-semibold text-sm transition">
+              Войти
+            </button>
+          </div>
+        </div>
+        <p id="online-auth-hint" class="text-xs text-slate-500 text-center">Подключение к облачному серверу синхронизации...</p>
+      </div>
+
+      <!-- LOCAL SETUP CARD -->
+      <div id="panel-local" class="hidden glass-panel rounded-2xl p-6 space-y-5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="p-3.5 rounded-xl bg-bgBase border border-purple-500/30">
+            <div class="flex items-center gap-2 mb-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-purple-500"></span>
+              <span class="text-xs font-bold uppercase tracking-wider text-purple-400">Игрок 1 (Слева)</span>
+            </div>
+            <input id="input-p1-name" type="text" maxlength="14" value="Игрок 1" class="w-full px-3 py-2 rounded-lg bg-bgCard border border-borderSubtle text-sm text-white focus:outline-none focus:border-purple-500" />
+            <p class="text-[11px] text-slate-400 mt-2 font-mono">Клавиши: <span class="text-slate-200 bg-bgElevated px-1.5 py-0.5 rounded">W A S D</span> / <span class="text-slate-200 bg-bgElevated px-1.5 py-0.5 rounded">Пробел</span></p>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-bgBase border border-cyan-500/30">
+            <div class="flex items-center gap-2 mb-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
+              <span class="text-xs font-bold uppercase tracking-wider text-cyan-400">Игрок 2 (Справа)</span>
+            </div>
+            <input id="input-p2-name" type="text" maxlength="14" value="Игрок 2" class="w-full px-3 py-2 rounded-lg bg-bgCard border border-borderSubtle text-sm text-white focus:outline-none focus:border-cyan-400" />
+            <p class="text-[11px] text-slate-400 mt-2 font-mono">Клавиши: <span class="text-slate-200 bg-bgElevated px-1.5 py-0.5 rounded">Стрелки ↑ ↓ ← →</span> / <span class="text-slate-200 bg-bgElevated px-1.5 py-0.5 rounded">Enter</span></p>
+          </div>
+        </div>
+
+        <button onclick="app.startLocalLobby()" class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-500 hover:to-cyan-500 text-white font-semibold text-sm shadow-lg transition">
+          Перейти к выбору игры →
+        </button>
+      </div>
+    </section>
+
+    <!-- VIEW 2: LOBBY & GAME SELECTOR -->
+    <section id="view-lobby" class="hidden space-y-6">
+      <!-- Top Lobby Bar -->
+      <div class="glass-panel rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row items-center justify-between gap-4">
+        <!-- Room Info -->
+        <div id="lobby-room-badge" class="flex items-center gap-3 w-full lg:w-auto justify-between lg:justify-start">
+          <div>
+            <span class="text-[11px] uppercase tracking-wider text-slate-400 block">Код комнаты</span>
+            <div class="flex items-center gap-2">
+              <span id="lobby-code-display" class="font-mono text-2xl font-extrabold tracking-widest text-white">ABCD</span>
+              <button onclick="app.copyRoomCode()" class="px-2.5 py-1 rounded-lg bg-bgElevated hover:bg-slate-700 border border-borderSubtle text-xs font-medium text-purple-300 transition flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                </svg>
+                <span>Копировать код</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Players Status Pill -->
+        <div class="flex items-center gap-3 sm:gap-5 w-full lg:w-auto justify-center bg-bgBase/80 px-4 py-2.5 rounded-xl border border-borderSubtle">
+          <!-- P1 -->
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-purple-500/20 border border-purple-500/50 flex items-center justify-center font-bold text-purple-300 text-xs">P1</div>
+            <div>
+              <div id="lobby-p1-name" class="text-sm font-semibold text-white leading-tight">Игрок 1</div>
+              <div id="lobby-p1-status" class="text-[11px] text-emerald-400 font-medium">Готов</div>
+            </div>
+          </div>
+
+          <div class="px-2.5 py-1 rounded-lg bg-bgElevated font-mono text-xs font-bold text-slate-300 border border-borderSubtle">
+            <span id="score-p1" class="text-purple-400">0</span> : <span id="score-p2" class="text-cyan-400">0</span>
+          </div>
+
+          <!-- P2 -->
+          <div class="flex items-center gap-2.5">
+            <div class="text-right">
+              <div id="lobby-p2-name" class="text-sm font-semibold text-slate-400 leading-tight">Ожидание друга...</div>
+              <div id="lobby-p2-status" class="text-[11px] text-slate-500 font-medium">Не в сети</div>
+            </div>
+            <div class="w-8 h-8 rounded-lg bg-cyan-500/20 border border-cyan-500/50 flex items-center justify-center font-bold text-cyan-300 text-xs">P2</div>
+          </div>
+        </div>
+
+        <!-- Ready / Start Action -->
+        <div class="flex items-center gap-2.5 w-full lg:w-auto justify-end">
+          <button id="btn-toggle-ready" onclick="online.toggleReady()" class="hidden flex-1 lg:flex-initial px-5 py-2.5 rounded-xl bg-bgElevated hover:bg-slate-800 border border-borderSubtle text-sm font-semibold text-white transition">
+            Готов к бою
+          </button>
+          <button id="btn-start-match" onclick="app.launchSelectedGame()" class="flex-1 lg:flex-initial px-6 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-500 hover:to-cyan-500 text-white font-bold text-sm shadow-lg shadow-purple-600/20 transition disabled:opacity-40 disabled:cursor-not-allowed">
+            Начать раунд ▶
+          </button>
+        </div>
+      </div>
+
+      <!-- Games Grid -->
+      <div>
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-400">Выберите испытание на выживание</h2>
+          <span id="host-select-hint" class="text-xs text-purple-400 font-medium">Выбор игры активен</span>
+        </div>
+
+        <div id="games-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <!-- Populated dynamically by JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: ACTIVE GAME ARENA -->
+    <section id="view-game" class="hidden flex-col items-center w-full space-y-3">
+      <!-- Top HUD -->
+      <div class="w-full glass-panel rounded-2xl px-4 py-2.5 flex items-center justify-between gap-2">
+        <!-- P1 Live Card -->
+        <div class="flex items-center gap-2.5">
+          <span class="w-3 h-3 rounded-full bg-purple-500 shadow-[0_0_10px_#a855f7]"></span>
+          <div>
+            <div class="flex items-center gap-1.5">
+              <span id="hud-p1-name" class="text-xs sm:text-sm font-bold text-white">Игрок 1</span>
+              <span id="hud-p1-badge" class="text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 font-mono">ЖИВ</span>
+            </div>
+            <div class="text-xs font-mono text-purple-300">Счет: <span id="hud-p1-score" class="font-bold">0</span></div>
+          </div>
+        </div>
+
+        <!-- Center Timer & Game Title -->
+        <div class="text-center">
+          <div id="hud-game-title" class="text-[11px] uppercase tracking-widest text-slate-400 font-semibold">FLAPPY DUEL</div>
+          <div id="hud-timer" class="font-mono text-xl sm:text-2xl font-extrabold text-white tracking-tight">00.0s</div>
+        </div>
+
+        <!-- P2 Live Card -->
+        <div class="flex items-center gap-2.5 text-right">
+          <div>
+            <div class="flex items-center justify-end gap-1.5">
+              <span id="hud-p2-badge" class="text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 font-mono">ЖИВ</span>
+              <span id="hud-p2-name" class="text-xs sm:text-sm font-bold text-white">Игрок 2</span>
+            </div>
+            <div class="text-xs font-mono text-cyan-300">Счет: <span id="hud-p2-score" class="font-bold">0</span></div>
+          </div>
+          <span class="w-3 h-3 rounded-full bg-cyan-400 shadow-[0_0_10px_#22d3ee]"></span>
+        </div>
+      </div>
+
+      <!-- Canvas Wrapper -->
+      <div id="canvas-container" class="relative w-full h-[62vh] min-h-[380px] max-h-[620px] rounded-2xl overflow-hidden border border-borderSubtle bg-[#07090e] shadow-2xl">
+        <canvas id="game-canvas"></canvas>
+
+        <!-- Countdown Overlay -->
+        <div id="overlay-countdown" class="hidden absolute inset-0 bg-bgBase/75 backdrop-blur-sm flex flex-col items-center justify-center z-20">
+          <div id="countdown-number" class="text-7xl font-black text-transparent bg-clip-text bg-gradient-to-b from-white to-purple-400 animate-pulse">3</div>
+          <p id="countdown-controls" class="mt-4 text-xs sm:text-sm text-slate-300 bg-bgCard/90 px-4 py-2 rounded-xl border border-borderSubtle text-center max-w-md"></p>
+        </div>
+
+        <!-- Round Results Overlay -->
+        <div id="overlay-results" class="hidden absolute inset-0 bg-bgBase/85 backdrop-blur-md flex items-center justify-center p-4 z-30">
+          <div class="glass-panel rounded-2xl p-6 max-w-md w-full text-center space-y-5 border-purple-500/30 shadow-2xl">
+            <div class="space-y-1">
+              <span class="text-xs font-mono uppercase tracking-widest text-purple-400">Раунд завершён</span>
+              <h3 id="result-winner-title" class="text-2xl sm:text-3xl font-extrabold text-white">Победил Игрок 1!</h3>
+              <p id="result-subtitle" class="text-xs text-slate-400">Продержался дольше соперника</p>
+            </div>
+
+            <!-- Stats Comparison -->
+            <div class="grid grid-cols-2 gap-3 text-left">
+              <div id="result-card-p1" class="p-3.5 rounded-xl bg-bgBase border border-purple-500/40">
+                <div class="text-xs font-bold text-purple-400 truncate" id="res-p1-name">Игрок 1</div>
+                <div class="mt-2 space-y-1 font-mono text-xs">
+                  <div class="flex justify-between"><span class="text-slate-400">Время:</span> <span id="res-p1-time" class="text-white font-bold">0.0s</span></div>
+                  <div class="flex justify-between"><span class="text-slate-400">Очки:</span> <span id="res-p1-score" class="text-white font-bold">0</span></div>
+                  <div class="flex justify-between"><span class="text-slate-400">Побед:</span> <span id="res-p1-wins" class="text-purple-300 font-bold">0</span></div>
+                </div>
+              </div>
+
+              <div id="result-card-p2" class="p-3.5 rounded-xl bg-bgBase border border-cyan-500/40">
+                <div class="text-xs font-bold text-cyan-400 truncate" id="res-p2-name">Игрок 2</div>
+                <div class="mt-2 space-y-1 font-mono text-xs">
+                  <div class="flex justify-between"><span class="text-slate-400">Время:</span> <span id="res-p2-time" class="text-white font-bold">0.0s</span></div>
+                  <div class="flex justify-between"><span class="text-slate-400">Очки:</span> <span id="res-p2-score" class="text-white font-bold">0</span></div>
+                  <div class="flex justify-between"><span class="text-slate-400">Побед:</span> <span id="res-p2-wins" class="text-cyan-300 font-bold">0</span></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
+              <button id="btn-rematch" onclick="app.requestRematch()" class="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-sm shadow-lg transition">
+                ↻ Реванш
+              </button>
+              <button onclick="app.backToLobby()" class="flex-1 py-3 px-4 rounded-xl bg-bgElevated hover:bg-slate-800 border border-borderSubtle text-slate-200 font-semibold text-sm transition">
+                Выбрать другую игру
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- On-Screen Touch / Click Controls Bar -->
+      <div id="touch-controls-bar" class="w-full grid grid-cols-2 gap-3 pt-1">
+        <!-- Dynamic buttons rendered depending on game & mode -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Firebase & Application Logic -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // ==========================================
+    // 1. SOUND SYNTHESIZER (WEB AUDIO API)
+    // ==========================================
+    class SoundManager {
+      constructor() {
+        this.enabled = true;
+        this.ctx = null;
+      }
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+      toggle() {
+        this.enabled = !this.enabled;
+        document.getElementById('icon-sound-on').classList.toggle('hidden', !this.enabled);
+        document.getElementById('icon-sound-off').classList.toggle('hidden', this.enabled);
+        if (this.enabled) {
+          this.init();
+          this.playBeep(520, 0.08, 'sine');
+        }
+      }
+      playBeep(freq = 440, duration = 0.1, type = 'sine', vol = 0.12) {
+        if (!this.enabled) return;
+        try {
+          this.init();
+          if (!this.ctx) return;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+          gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start();
+          osc.stop(this.ctx.currentTime + duration);
+        } catch (e) {}
+      }
+      jump() { this.playBeep(420, 0.11, 'triangle', 0.14); }
+      switchGrav() { this.playBeep(580, 0.09, 'sine', 0.12); }
+      score() {
+        this.playBeep(660, 0.07, 'sine', 0.1);
+        setTimeout(() => this.playBeep(880, 0.11, 'sine', 0.1), 60);
+      }
+      crash() {
+        this.playBeep(160, 0.28, 'sawtooth', 0.18);
+        setTimeout(() => this.playBeep(95, 0.32, 'square', 0.15), 80);
+      }
+      win() {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+          setTimeout(() => this.playBeep(f, 0.18, 'triangle', 0.14), i * 95);
+        });
+      }
+      tick(final = false) {
+        this.playBeep(final ? 880 : 440, final ? 0.22 : 0.1, 'sine', 0.12);
+      }
+    }
+    window.sound = new SoundManager();
+
+    // ==========================================
+    // 2. SEEDED PRNG FOR DETERMINISTIC LEVELS
+    // ==========================================
+    class SeededRandom {
+      constructor(seed) {
+        this.seed = seed % 2147483647;
+        if (this.seed <= 0) this.seed += 2147483646;
+      }
+      next() {
+        this.seed = (this.seed * 16807) % 2147483647;
+        return (this.seed - 1) / 2147483646;
+      }
+      range(min, max) {
+        return min + this.next() * (max - min);
+      }
+    }
+
+    // ==========================================
+    // 3. GAME METADATA CATALOG
+    // ==========================================
+    const GAMES = [
+      {
+        id: 'flappy',
+        title: 'Flappy Duel',
+        subtitle: 'Флаппи Бёрд наперегонки',
+        desc: 'Одинаковые трубы для обоих игроков. Соперник летит рядом в виде призрака. Кто врежется первым — проиграл!',
+        tag: 'Реакция',
+        controlsLocal: 'P1: W / Пробел • P2: Стрелка ↑ / Enter',
+        controlsOnline: 'Клик по экрану / Пробел / Стрелка ↑ — Взмах крыльями',
+        icon: `<svg class="w-6 h-6 text-purple-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>`
+      },
+      {
+        id: 'runner',
+        title: 'Cyber Runner',
+        subtitle: 'Кибер-раннер с препятствиями',
+        desc: 'Бег по неоновой трассе с ускорением. Перепрыгивайте лазерные шипы и пригибайтесь под дронами!',
+        tag: 'Скорость',
+        controlsLocal: 'P1: W (прыжок) / S (присед) • P2: ↑ / ↓',
+        controlsOnline: 'W / ↑ / Клик — Прыжок • S / ↓ — Пригнуться',
+        icon: `<svg class="w-6 h-6 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>`
+      },
+      {
+        id: 'gravity',
+        title: 'Gravity Switch',
+        subtitle: 'Переключение гравитации',
+        desc: 'Бегите по полу и потолку, мгновенно меняя гравитацию перед лазерными барьерами и пропастями.',
+        tag: 'Тайминг',
+        controlsLocal: 'P1: W / Пробел • P2: Стрелка ↑ / Enter',
+        controlsOnline: 'Клик / Пробел / W / ↑ — Сменить гравитацию',
+        icon: `<svg class="w-6 h-6 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/></svg>`
+      },
+      {
+        id: 'asteroid',
+        title: 'Asteroid Dodge',
+        subtitle: 'Метеоритный дождь',
+        desc: 'Арена сверху вниз: маневрируйте кораблем между падающими метеоритами и плазменными лучами.',
+        tag: 'Уклонение',
+        controlsLocal: 'P1: A / D • P2: Стрелки ← / →',
+        controlsOnline: 'A / D или Стрелки ← / → (или кнопки внизу) — Маневр',
+        icon: `<svg class="w-6 h-6 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"/></svg>`
+      },
+      {
+        id: 'snake',
+        title: 'Neon Snake',
+        subtitle: 'Неоновая змейка на арене',
+        desc: 'Две змейки на одной арене! Собирайте энергосферы, растите и не врезайтесь в стены, себя или соперника.',
+        tag: 'Тактика',
+        controlsLocal: 'P1: W A S D • P2: Стрелки ↑ ↓ ← →',
+        controlsOnline: 'W A S D или Стрелки — Поворот змейки',
+        icon: `<svg class="w-6 h-6 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>`
+      },
+      {
+        id: 'stack',
+        title: 'Stack Tower Rush',
+        subtitle: 'Башня на точность',
+        desc: 'Ставьте движущиеся неоновые блоки друг на друга. Башня соперника строится рядом в реальном времени!',
+        tag: 'Точность',
+        controlsLocal: 'P1: W / Пробел • P2: Стрелка ↑ / Enter',
+        controlsOnline: 'Клик / Пробел / W / ↑ — Сбросить блок',
+        icon: `<svg class="w-6 h-6 text-rose-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>`
+      }
+    ];
+
+    // ==========================================
+    // 4. FIREBASE ONLINE MULTIPLAYER MANAGER
+    // ==========================================
+    class OnlineManager {
+      constructor() {
+        this.db = null;
+        this.auth = null;
+        this.user = null;
+        this.appId = typeof __app_id !== 'undefined' ? __app_id : 'duel-io-default';
+        this.roomCode = null;
+        this.role = null; // 'host' (P1) or 'guest' (P2)
+        this.unsubRoom = null;
+        this.roomData = null;
+        this.syncInterval = null;
+        this.initFirebase();
+      }
+
+      async initFirebase() {
+        const hint = document.getElementById('online-auth-hint');
+        try {
+          if (typeof __firebase_config === 'undefined') {
+            hint.textContent = 'Локальный режим готов (облачный конфиг не обнаружен)';
+            return;
+          }
+          const firebaseConfig = JSON.parse(__firebase_config);
+          const fbApp = initializeApp(firebaseConfig);
+          this.auth = getAuth(fbApp);
+          this.db = getFirestore(fbApp);
+
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(this.auth, __initial_auth_token);
+          } else {
+            await signInAnonymously(this.auth);
+          }
+          this.user = this.auth.currentUser;
+          hint.textContent = 'Онлайн-сервер подключен • Готово к созданию комнаты';
+          hint.classList.replace('text-slate-500', 'text-emerald-400');
+        } catch (err) {
+          console.error('Firebase init error:', err);
+          hint.textContent = 'Онлайн-режим недоступен. Используйте режим «На одном ПК».';
+        }
+      }
+
+      generateCode() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let res = '';
+        for (let i = 0; i < 4; i++) res += chars[Math.floor(Math.random() * chars.length)];
+        return res;
+      }
+
+      getRoomRef(code) {
+        return doc(this.db, 'artifacts', this.appId, 'public', 'data', 'duel_rooms', code);
+      }
+
+      async createRoom() {
+        if (!this.db || !this.user) {
+          app.showToast('Сервер еще подключается или недоступен', 'error');
+          return;
+        }
+        const nick = (document.getElementById('input-nickname').value || 'Игрок 1').trim().slice(0, 16);
+        const code = this.generateCode();
+        this.roomCode = code;
+        this.role = 'host';
+
+        const initialRoom = {
+          code,
+          status: 'lobby', // lobby | playing | finished
+          selectedGame: 'flappy',
+          seed: Math.floor(Math.random() * 999999) + 1,
+          startTime: 0,
+          scores: { p1: 0, p2: 0 },
+          host: {
+            uid: this.user.uid,
+            name: nick,
+            ready: true,
+            alive: true,
+            score: 0,
+            surviveTime: 0,
+            x: 0, y: 0, vy: 0, duck: false, grav: 1,
+            snakeBody: [],
+            stackBlocks: []
+          },
+          guest: null,
+          updatedAt: Date.now()
+        };
+
+        try {
+          await setDoc(this.getRoomRef(code), initialRoom);
+          this.subscribeRoom(code);
+          app.enterLobby('online');
+          app.showToast(`Комната ${code} создана!`);
+        } catch (e) {
+          console.error(e);
+          app.showToast('Ошибка создания комнаты', 'error');
+        }
+      }
+
+      async joinRoom() {
+        if (!this.db || !this.user) {
+          app.showToast('Сервер недоступен', 'error');
+          return;
+        }
+        const code = (document.getElementById('input-room-code').value || '').trim().toUpperCase();
+        if (code.length !== 4) {
+          app.showToast('Введите 4-значный код комнаты', 'error');
+          return;
+        }
+        const nick = (document.getElementById('input-nickname').value || 'Игрок 2').trim().slice(0, 16);
+
+        try {
+          const ref = this.getRoomRef(code);
+          const snap = await getDoc(ref);
+          if (!snap.exists()) {
+            app.showToast('Комната с таким кодом не найдена', 'error');
+            return;
+          }
+          const data = snap.data();
+          if (data.guest && data.guest.uid !== this.user.uid) {
+            app.showToast('Комната уже заполнена (2/2)', 'error');
+            return;
+          }
+
+          this.roomCode = code;
+          this.role = data.host.uid === this.user.uid ? 'host' : 'guest';
+
+          if (this.role === 'guest') {
+            await updateDoc(ref, {
+              guest: {
+                uid: this.user.uid,
+                name: nick,
+                ready: false,
+                alive: true,
+                score: 0,
+                surviveTime: 0,
+                x: 0, y: 0, vy: 0, duck: false, grav: 1,
+                snakeBody: [],
+                stackBlocks: []
+              },
+              updatedAt: Date.now()
+            });
+          }
+          this.subscribeRoom(code);
+          app.enterLobby('online');
+          app.showToast(`Вы вошли в комнату ${code}`);
+        } catch (e) {
+          console.error(e);
+          app.showToast('Не удалось войти в комнату', 'error');
+        }
+      }
+
+      subscribeRoom(code) {
+        if (this.unsubRoom) this.unsubRoom();
+        this.unsubRoom = onSnapshot(
+          this.getRoomRef(code),
+          (snap) => {
+            if (!snap.exists()) return;
+            const data = snap.data();
+            this.roomData = data;
+            app.onRoomUpdate(data);
+          },
+          (err) => {
+            console.error('Room snapshot error:', err);
+          }
+        );
+      }
+
+      async selectGame(gameId) {
+        if (this.role !== 'host' || !this.roomCode) return;
+        try {
+          await updateDoc(this.getRoomRef(this.roomCode), {
+            selectedGame: gameId,
+            updatedAt: Date.now()
+          });
+        } catch (e) {}
+      }
+
+      async toggleReady() {
+        if (this.role !== 'guest' || !this.roomCode || !this.roomData?.guest) return;
+        const nextReady = !this.roomData.guest.ready;
+        try {
+          await updateDoc(this.getRoomRef(this.roomCode), {
+            'guest.ready': nextReady,
+            updatedAt: Date.now()
+          });
+        } catch (e) {}
+      }
+
+      async startMatch() {
+        if (this.role !== 'host' || !this.roomCode || !this.roomData) return;
+        const seed = Math.floor(Math.random() * 999999) + 1;
+        try {
+          await updateDoc(this.getRoomRef(this.roomCode), {
+            status: 'playing',
+            seed,
+            startTime: Date.now() + 3200,
+            'host.alive': true,
+            'host.score': 0,
+            'host.surviveTime': 0,
+            'guest.alive': true,
+            'guest.score': 0,
+            'guest.surviveTime': 0,
+            updatedAt: Date.now()
+          });
+        } catch (e) {}
+      }
+
+      async returnToLobby() {
+        if (!this.roomCode) return;
+        try {
+          await updateDoc(this.getRoomRef(this.roomCode), {
+            status: 'lobby',
+            'guest.ready': false,
+            updatedAt: Date.now()
+          });
+        } catch (e) {}
+      }
+
+      startStateBroadcast(getStateFn) {
+        this.stopStateBroadcast();
+        this.syncInterval = setInterval(async () => {
+          if (!this.roomCode || !this.role || !app.activeGame) return;
+          const payload = getStateFn();
+          if (!payload) return;
+          const prefix = this.role === 'host' ? 'host' : 'guest';
+          const updateObj = {};
+          for (const [k, v] of Object.entries(payload)) {
+            updateObj[`${prefix}.${k}`] = v;
+          }
+          try {
+            await updateDoc(this.getRoomRef(this.roomCode), updateObj);
+          } catch (e) {}
+        }, 90); // ~11Hz state sync + client interpolation for smooth 60fps
+      }
+
+      stopStateBroadcast() {
+        if (this.syncInterval) {
+          clearInterval(this.syncInterval);
+          this.syncInterval = null;
+        }
+      }
+
+      async reportElimination(finalScore, surviveTime, winnerRole = null) {
+        if (!this.roomCode || !this.role) return;
+        const prefix = this.role === 'host' ? 'host' : 'guest';
+        const updates = {
+          [`${prefix}.alive`]: false,
+          [`${prefix}.score`]: finalScore,
+          [`${prefix}.surviveTime`]: surviveTime
+        };
+        if (winnerRole && this.roomData?.scores) {
+          const newScores = { ...this.roomData.scores };
+          if (winnerRole === 'host') newScores.p1 = (newScores.p1 || 0) + 1;
+          if (winnerRole === 'guest') newScores.p2 = (newScores.p2 || 0) + 1;
+          updates.scores = newScores;
+          updates.status = 'finished';
+        }
+        try {
+          await updateDoc(this.getRoomRef(this.roomCode), updates);
+        } catch (e) {}
+      }
+
+      leave() {
+        this.stopStateBroadcast();
+        if (this.unsubRoom) {
+          this.unsubRoom();
+          this.unsubRoom = null;
+        }
+        this.roomCode = null;
+        this.role = null;
+        this.roomData = null;
+      }
+    }
+    window.online = new OnlineManager();
+
+    // ==========================================
+    // 5. MAIN PORTAL & GAME ENGINE CONTROLLER
+    // ==========================================
+    class DuelPortal {
+      constructor() {
+        this.mode = 'online'; // 'online' | 'local'
+        this.selectedGameId = 'flappy';
+        this.sessionWins = { p1: 0, p2: 0 };
+        this.players = {
+          p1: { name: 'Игрок 1', ready: true },
+          p2: { name: 'Игрок 2', ready: true }
+        };
+        this.activeGame = null;
+        this.rafId = null;
+        this.lastFrameTime = 0;
+        this.countdownTimer = null;
+        this.keys = {};
+        this.initEvents();
+        this.renderGamesGrid();
+      }
+
+      initEvents() {
+        window.addEventListener('keydown', (e) => {
+          if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && this.activeGame) {
+            e.preventDefault();
+          }
+          if (!this.keys[e.code]) {
+            this.keys[e.code] = true;
+            if (this.activeGame && this.activeGame.running) {
+              this.activeGame.onKeyDown(e.code);
+            }
+          }
+        });
+
+        window.addEventListener('keyup', (e) => {
+          this.keys[e.code] = false;
+          if (this.activeGame && this.activeGame.running) {
+            this.activeGame.onKeyUp(e.code);
+          }
+        });
+
+        const canvas = document.getElementById('game-canvas');
+        const handlePointer = (e) => {
+          if (this.activeGame && this.activeGame.running) {
+            e.preventDefault();
+            this.activeGame.onPointerAction(e);
+          }
+        };
+        canvas.addEventListener('mousedown', handlePointer);
+        canvas.addEventListener('touchstart', handlePointer, { passive: false });
+
+        window.addEventListener('resize', () => {
+          if (this.activeGame) this.resizeCanvas();
+        });
+      }
+
+      showToast(msg, type = 'info') {
+        const toast = document.getElementById('toast');
+        const icon = document.getElementById('toast-icon');
+        document.getElementById('toast-msg').textContent = msg;
+        icon.className = `w-2.5 h-2.5 rounded-full ${type === 'error' ? 'bg-rose-500' : 'bg-purple-400'}`;
+        toast.classList.remove('opacity-0', '-translate-y-2');
+        clearTimeout(this.toastTimeout);
+        this.toastTimeout = setTimeout(() => {
+          toast.classList.add('opacity-0', '-translate-y-2');
+        }, 2800);
+      }
+
+      setMode(mode) {
+        this.mode = mode;
+        const tabOnline = document.getElementById('tab-online');
+        const tabLocal = document.getElementById('tab-local');
+        const panelOnline = document.getElementById('panel-online');
+        const panelLocal = document.getElementById('panel-local');
+
+        if (mode === 'online') {
+          tabOnline.className = 'py-3 px-4 rounded-xl text-sm font-semibold transition flex items-center justify-center gap-2 bg-purple-600 text-white shadow-lg shadow-purple-600/25';
+          tabLocal.className = 'py-3 px-4 rounded-xl text-sm font-semibold transition flex items-center justify-center gap-2 text-slate-400 hover:text-white hover:bg-bgElevated';
+          panelOnline.classList.remove('hidden');
+          panelLocal.classList.add('hidden');
+        } else {
+          tabLocal.className = 'py-3 px-4 rounded-xl text-sm font-semibold transition flex items-center justify-center gap-2 bg-cyan-600 text-white shadow-lg shadow-cyan-600/25';
+          tabOnline.className = 'py-3 px-4 rounded-xl text-sm font-semibold transition flex items-center justify-center gap-2 text-slate-400 hover:text-white hover:bg-bgElevated';
+          panelLocal.classList.remove('hidden');
+          panelOnline.classList.add('hidden');
+        }
+      }
+
+      startLocalLobby() {
+        sound.init();
+        this.mode = 'local';
+        this.players.p1.name = (document.getElementById('input-p1-name').value || 'Игрок 1').trim();
+        this.players.p2.name = (document.getElementById('input-p2-name').value || 'Игрок 2').trim();
+        this.sessionWins = { p1: 0, p2: 0 };
+        this.enterLobby('local');
+      }
+
+      enterLobby(mode) {
+        this.mode = mode;
+        this.stopGameLoop();
+        document.getElementById('view-landing').classList.add('hidden');
+        document.getElementById('view-game').classList.add('hidden');
+        document.getElementById('view-lobby').classList.remove('hidden');
+        document.getElementById('btn-leave').classList.remove('hidden');
+
+        const roomBadge = document.getElementById('lobby-room-badge');
+        const btnReady = document.getElementById('btn-toggle-ready');
+        const btnStart = document.getElementById('btn-start-match');
+        const statusText = document.getElementById('status-text');
+
+        if (mode === 'local') {
+          roomBadge.classList.add('hidden');
+          btnReady.classList.add('hidden');
+          btnStart.classList.remove('hidden');
+          btnStart.disabled = false;
+          document.getElementById('lobby-p1-name').textContent = this.players.p1.name;
+          document.getElementById('lobby-p1-status').textContent = 'Клавиатура (WASD)';
+          document.getElementById('lobby-p2-name').textContent = this.players.p2.name;
+          document.getElementById('lobby-p2-name').classList.replace('text-slate-400', 'text-white');
+          document.getElementById('lobby-p2-status').textContent = 'Клавиатура (Стрелки)';
+          document.getElementById('lobby-p2-status').classList.replace('text-slate-500', 'text-emerald-400');
+          document.getElementById('host-select-hint').textContent = 'Локальный режим • На одном экране';
+          statusText.textContent = 'Локальная дуэль (2P)';
+          this.updateScoreDisplay();
+        } else {
+          roomBadge.classList.remove('hidden');
+          document.getElementById('lobby-code-display').textContent = online.roomCode;
+          statusText.textContent = `Комната: ${online.roomCode}`;
+          if (online.role === 'host') {
+            btnReady.classList.add('hidden');
+            btnStart.classList.remove('hidden');
+            document.getElementById('host-select-hint').textContent = 'Вы хост — выберите игру';
+          } else {
+            btnReady.classList.remove('hidden');
+            btnStart.classList.add('hidden');
+            document.getElementById('host-select-hint').textContent = 'Хост выбирает игру';
+          }
+        }
+        this.renderGamesGrid();
+      }
+
+      onRoomUpdate(data) {
+        if (!data) return;
+        this.selectedGameId = data.selectedGame || 'flappy';
+        this.sessionWins = data.scores || { p1: 0, p2: 0 };
+        this.updateScoreDisplay();
+
+        this.players.p1.name = data.host?.name || 'Хост';
+        document.getElementById('lobby-p1-name').textContent = this.players.p1.name;
+        document.getElementById('lobby-p1-status').textContent = 'Хост • Готов';
+
+        const p2NameEl = document.getElementById('lobby-p2-name');
+        const p2StatEl = document.getElementById('lobby-p2-status');
+        const btnStart = document.getElementById('btn-start-match');
+        const btnReady = document.getElementById('btn-toggle-ready');
+
+        if (data.guest) {
+          this.players.p2.name = data.guest.name;
+          p2NameEl.textContent = data.guest.name;
+          p2NameEl.classList.replace('text-slate-400', 'text-white');
+          if (data.guest.ready) {
+            p2StatEl.textContent = 'Готов к игре!';
+            p2StatEl.className = 'text-[11px] text-emerald-400 font-semibold';
+            btnReady.textContent = '✓ Вы готовы';
+            btnReady.className = 'flex-1 lg:flex-initial px-5 py-2.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-sm font-semibold text-emerald-300 transition';
+          } else {
+            p2StatEl.textContent = 'Выбирает настройки...';
+            p2StatEl.className = 'text-[11px] text-amber-400 font-medium';
+            btnReady.textContent = 'Подтвердить готовность';
+            btnReady.className = 'flex-1 lg:flex-initial px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-sm font-semibold text-white transition';
+          }
+          if (online.role === 'host') {
+            btnStart.disabled = !data.guest.ready;
+          }
+        } else {
+          this.players.p2.name = 'Ожидание друга...';
+          p2NameEl.textContent = 'Ожидание друга...';
+          p2NameEl.classList.replace('text-white', 'text-slate-400');
+          p2StatEl.textContent = 'Поделитесь кодом комнаты';
+          p2StatEl.className = 'text-[11px] text-slate-500 font-medium';
+          if (online.role === 'host') btnStart.disabled = true;
+        }
+
+        this.renderGamesGrid();
+
+        // State transitions
+        if (data.status === 'playing' && (!this.activeGame || this.activeGame.seed !== data.seed)) {
+          this.startGameInstance(data.selectedGame, data.seed, data.startTime);
+        } else if (data.status === 'lobby' && this.activeGame) {
+          this.enterLobby('online');
+        } else if (this.activeGame && data.status === 'playing') {
+          this.activeGame.syncRemoteState(data);
+        }
+      }
+
+      updateScoreDisplay() {
+        document.getElementById('score-p1').textContent = this.sessionWins.p1 || 0;
+        document.getElementById('score-p2').textContent = this.sessionWins.p2 || 0;
+      }
+
+      renderGamesGrid() {
+        const grid = document.getElementById('games-grid');
+        const canSelect = this.mode === 'local' || online.role === 'host';
+        grid.innerHTML = GAMES.map(g => {
+          const isSelected = this.selectedGameId === g.id;
+          return `
+            <div onclick="app.selectGame('${g.id}')" class="game-card glass-panel rounded-2xl p-5 cursor-pointer relative overflow-hidden ${isSelected ? 'border-purple-500 ring-2 ring-purple-500/30 bg-bgElevated/90' : 'border-borderSubtle'} ${!canSelect ? 'opacity-90' : ''}">
+              ${isSelected ? '<div class="absolute top-3 right-3 px-2 py-0.5 rounded-md bg-purple-500/20 border border-purple-500/40 text-[10px] font-bold uppercase tracking-wider text-purple-300">Выбрано</div>' : ''}
+              <div class="w-11 h-11 rounded-xl bg-bgBase border border-borderSubtle flex items-center justify-center mb-3.5">
+                ${g.icon}
+              </div>
+              <div class="flex items-center gap-2 mb-1">
+                <h3 class="font-bold text-white text-base">${g.title}</h3>
+              </div>
+              <div class="text-xs font-medium text-cyan-400 mb-2">${g.subtitle}</div>
+              <p class="text-xs text-slate-400 leading-relaxed mb-3">${g.desc}</p>
+              <div class="pt-2.5 border-t border-borderSubtle/70 flex items-center justify-between text-[11px] font-mono text-slate-400">
+                <span>${g.tag}</span>
+                <span class="text-slate-300">1v1 Выживание</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      selectGame(gameId) {
+        if (this.mode === 'online' && online.role !== 'host') {
+          this.showToast('Только создатель комнаты может менять игру', 'error');
+          return;
+        }
+        sound.playBeep(500, 0.06, 'sine', 0.08);
+        this.selectedGameId = gameId;
+        this.renderGamesGrid();
+        if (this.mode === 'online') {
+          online.selectGame(gameId);
+        }
+      }
+
+      copyRoomCode() {
+        const code = online.roomCode || '';
+        const textArea = document.createElement('textarea');
+        textArea.value = code;
+        document.body.appendChild(textArea);
+        textArea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textArea);
+        this.showToast(`Код комнаты ${code} скопирован!`);
+      }
+
+      launchSelectedGame() {
+        sound.init();
+        if (this.mode === 'local') {
+          const seed = Math.floor(Math.random() * 999999) + 1;
+          this.startGameInstance(this.selectedGameId, seed, Date.now() + 2600);
+        } else if (this.mode === 'online' && online.role === 'host') {
+          online.startMatch();
+        }
+      }
+
+      startGameInstance(gameId, seed, startTime) {
+        this.stopGameLoop();
+        const meta = GAMES.find(g => g.id === gameId) || GAMES[0];
+
+        document.getElementById('view-landing').classList.add('hidden');
+        document.getElementById('view-lobby').classList.add('hidden');
+        document.getElementById('view-game').classList.remove('hidden');
+        document.getElementById('overlay-results').classList.add('hidden');
+        document.getElementById('overlay-countdown').classList.remove('hidden');
+
+        document.getElementById('hud-game-title').textContent = meta.title.toUpperCase();
+        document.getElementById('hud-p1-name').textContent = this.players.p1.name;
+        document.getElementById('hud-p2-name').textContent = this.players.p2.name;
+        document.getElementById('hud-p1-score').textContent = '0';
+        document.getElementById('hud-p2-score').textContent = '0';
+        document.getElementById('hud-p1-badge').textContent = 'ЖИВ';
+        document.getElementById('hud-p1-badge').className = 'text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 font-mono';
+        document.getElementById('hud-p2-badge').textContent = 'ЖИВ';
+        document.getElementById('hud-p2-badge').className = 'text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 font-mono';
+
+        document.getElementById('countdown-controls').textContent =
+          this.mode === 'local' ? meta.controlsLocal : meta.controlsOnline;
+
+        this.renderTouchControls(gameId);
+
+        const canvas = document.getElementById('game-canvas');
+        this.resizeCanvas();
+
+        const GameClass = GAME_CLASSES[gameId];
+        this.activeGame = new GameClass(canvas, {
+          seed,
+          mode: this.mode,
+          localRole: this.mode === 'online' ? online.role : 'both'
+        });
+
+        // Countdown logic
+        const cdNum = document.getElementById('countdown-number');
+        let lastSec = -1;
+        clearInterval(this.countdownTimer);
+        this.countdownTimer = setInterval(() => {
+          const rem = Math.ceil((startTime - Date.now()) / 1000);
+          if (rem > 0) {
+            cdNum.textContent = rem;
+            if (rem !== lastSec) {
+              lastSec = rem;
+              sound.tick(false);
+            }
+          } else {
+            clearInterval(this.countdownTimer);
+            document.getElementById('overlay-countdown').classList.add('hidden');
+            sound.tick(true);
+            this.activeGame.start();
+            if (this.mode === 'online') {
+              online.startStateBroadcast(() => this.activeGame.getNetworkState());
+            }
+          }
+        }, 50);
+
+        this.lastFrameTime = performance.now();
+        const loop = (now) => {
+          const dt = Math.min((now - this.lastFrameTime) / 1000, 0.05);
+          this.lastFrameTime = now;
+          if (this.activeGame) {
+            this.activeGame.update(dt);
+            this.activeGame.render();
+          }
+          this.rafId = requestAnimationFrame(loop);
+        };
+        this.rafId = requestAnimationFrame(loop);
+      }
+
+      renderTouchControls(gameId) {
+        const bar = document.getElementById('touch-controls-bar');
+        if (this.mode === 'local') {
+          if (gameId === 'asteroid') {
+            bar.innerHTML = `
+              <div class="grid grid-cols-2 gap-2">
+                <button ontouchstart="app.triggerTouch('p1','left')" onmousedown="app.triggerTouch('p1','left')" class="py-3.5 rounded-xl bg-purple-600/20 border border-purple-500/40 text-purple-200 font-bold text-sm active:bg-purple-600/40">◀ P1 (A)</button>
+                <button ontouchstart="app.triggerTouch('p1','right')" onmousedown="app.triggerTouch('p1','right')" class="py-3.5 rounded-xl bg-purple-600/20 border border-purple-500/40 text-purple-200 font-bold text-sm active:bg-purple-600/40">P1 (D) ▶</button>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <button ontouchstart="app.triggerTouch('p2','left')" onmousedown="app.triggerTouch('p2','left')" class="py-3.5 rounded-xl bg-cyan-600/20 border border-cyan-500/40 text-cyan-200 font-bold text-sm active:bg-cyan-600/40">◀ P2 (←)</button>
+                <button ontouchstart="app.triggerTouch('p2','right')" onmousedown="app.triggerTouch('p2','right')" class="py-3.5 rounded-xl bg-cyan-600/20 border border-cyan-500/40 text-cyan-200 font-bold text-sm active:bg-cyan-600/40">P2 (→) ▶</button>
+              </div>`;
+          } else if (gameId === 'snake') {
+            bar.innerHTML = `
+              <div class="grid grid-cols-4 gap-1.5">
+                <button onclick="app.triggerTouch('p1','left')" class="py-3 rounded-xl bg-purple-600/20 border border-purple-500/40 text-purple-200 font-bold">◀</button>
+                <button onclick="app.triggerTouch('p1','up')" class="py-3 rounded-xl bg-purple-600/20 border border-purple-500/40 text-purple-200 font-bold">▲</button>
+                <button onclick="app.triggerTouch('p1','down')" class="py-3 rounded-xl bg-purple-600/20 border border-purple-500/40 text-purple-200 font-bold">▼</button>
+                <button onclick="app.triggerTouch('p1','right')" class="py-3 rounded-xl bg-purple-600/20 border border-purple-500/40 text-purple-200 font-bold">▶</button>
+              </div>
+              <div class="grid grid-cols-4 gap-1.5">
+                <button onclick="app.triggerTouch('p2','left')" class="py-3 rounded-xl bg-cyan-600/20 border border-cyan-500/40 text-cyan-200 font-bold">◀</button>
+                <button onclick="app.triggerTouch('p2','up')" class="py-3 rounded-xl bg-cyan-600/20 border border-cyan-500/40 text-cyan-200 font-bold">▲</button>
+                <button onclick="app.triggerTouch('p2','down')" class="py-3 rounded-xl bg-cyan-600/20 border border-cyan-500/40 text-cyan-200 font-bold">▼</button>
+                <button onclick="app.triggerTouch('p2','right')" class="py-3 rounded-xl bg-cyan-600/20 border border-cyan-500/40 text-cyan-200 font-bold">▶</button>
+              </div>`;
+          } else if (gameId === 'runner') {
+            bar.innerHTML = `
+              <div class="grid grid-cols-2 gap-2">
+                <button onclick="app.triggerTouch('p1','up')" class="py-3.5 rounded-xl bg-purple-600/20 border border-purple-500/40 text-purple-200 font-bold text-xs">P1 ПРЫЖОК (W)</button>
+                <button onclick="app.triggerTouch('p1','down')" class="py-3.5 rounded-xl bg-purple-600/20 border border-purple-500/40 text-purple-200 font-bold text-xs">P1 ПРИСЕД (S)</button>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <button onclick="app.triggerTouch('p2','up')" class="py-3.5 rounded-xl bg-cyan-600/20 border border-cyan-500/40 text-cyan-200 font-bold text-xs">P2 ПРЫЖОК (↑)</button>
+                <button onclick="app.triggerTouch('p2','down')" class="py-3.5 rounded-xl bg-cyan-600/20 border border-cyan-500/40 text-cyan-200 font-bold text-xs">P2 ПРИСЕД (↓)</button>
+              </div>`;
+          } else {
+            bar.innerHTML = `
+              <button ontouchstart="app.triggerTouch('p1','action')" onmousedown="app.triggerTouch('p1','action')" class="py-4 rounded-xl bg-purple-600/25 border border-purple-500/50 text-purple-200 font-bold text-sm active:scale-[0.98] transition">
+                Игрок 1 — Действие (W / Пробел)
+              </button>
+              <button ontouchstart="app.triggerTouch('p2','action')" onmousedown="app.triggerTouch('p2','action')" class="py-4 rounded-xl bg-cyan-600/25 border border-cyan-500/50 text-cyan-200 font-bold text-sm active:scale-[0.98] transition">
+                Игрок 2 — Действие (↑ / Enter)
+              </button>`;
+          }
+        } else {
+          // Single player controls in Online mode
+          const who = online.role === 'host' ? 'p1' : 'p2';
+          if (gameId === 'asteroid') {
+            bar.innerHTML = `
+              <button ontouchstart="app.triggerTouch('${who}','left')" onmousedown="app.triggerTouch('${who}','left')" class="py-4 rounded-xl bg-bgCard border border-borderSubtle text-white font-bold text-base active:bg-purple-600/30">◀ ВЛЕВО (A / ←)</button>
+              <button ontouchstart="app.triggerTouch('${who}','right')" onmousedown="app.triggerTouch('${who}','right')" class="py-4 rounded-xl bg-bgCard border border-borderSubtle text-white font-bold text-base active:bg-purple-600/30">ВПРАВО (D / →) ▶</button>`;
+          } else if (gameId === 'snake') {
+            bar.innerHTML = `
+              <div class="col-span-2 grid grid-cols-4 gap-2">
+                <button onclick="app.triggerTouch('${who}','left')" class="py-4 rounded-xl bg-bgCard border border-borderSubtle text-white font-bold text-lg">◀</button>
+                <button onclick="app.triggerTouch('${who}','up')" class="py-4 rounded-xl bg-bgCard border border-borderSubtle text-white font-bold text-lg">▲</button>
+                <button onclick="app.triggerTouch('${who}','down')" class="py-4 rounded-xl bg-bgCard border border-borderSubtle text-white font-bold text-lg">▼</button>
+                <button onclick="app.triggerTouch('${who}','right')" class="py-4 rounded-xl bg-bgCard border border-borderSubtle text-white font-bold text-lg">▶</button>
+              </div>`;
+          } else if (gameId === 'runner') {
+            bar.innerHTML = `
+              <button onclick="app.triggerTouch('${who}','up')" class="py-4 rounded-xl bg-purple-600/25 border border-purple-500/40 text-purple-200 font-bold text-sm">▲ ПРЫЖОК (W / ↑)</button>
+              <button onclick="app.triggerTouch('${who}','down')" class="py-4 rounded-xl bg-cyan-600/25 border border-cyan-500/40 text-cyan-200 font-bold text-sm">▼ ПРИГНУТЬСЯ (S / ↓)</button>`;
+          } else {
+            bar.innerHTML = `
+              <button ontouchstart="app.triggerTouch('${who}','action')" onmousedown="app.triggerTouch('${who}','action')" class="col-span-2 py-4 rounded-xl bg-gradient-to-r from-purple-600/30 to-cyan-600/30 border border-purple-500/50 text-white font-bold text-base active:scale-[0.99] transition">
+                ДЕЙСТВИЕ (Клик / Пробел / ↑)
+              </button>`;
+          }
+        }
+      }
+
+      triggerTouch(player, action) {
+        if (this.activeGame && this.activeGame.running) {
+          this.activeGame.onTouchAction(player, action);
+        }
+      }
+
+      resizeCanvas() {
+        const container = document.getElementById('canvas-container');
+        const canvas = document.getElementById('game-canvas');
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const rect = container.getBoundingClientRect();
+        canvas.width = rect.width * dpr;
+        canvas.height = rect.height * dpr;
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (this.activeGame) {
+          this.activeGame.onResize(rect.width, rect.height);
+        }
+      }
+
+      finishRound(p1Stats, p2Stats) {
+        if (this.mode === 'online') {
+          online.stopStateBroadcast();
+        }
+        sound.win();
+
+        let winner = 'draw';
+        if (p1Stats.alive && !p2Stats.alive) winner = 'p1';
+        else if (!p1Stats.alive && p2Stats.alive) winner = 'p2';
+        else if (p1Stats.surviveTime > p2Stats.surviveTime + 0.05) winner = 'p1';
+        else if (p2Stats.surviveTime > p1Stats.surviveTime + 0.05) winner = 'p2';
+        else if (p1Stats.score > p2Stats.score) winner = 'p1';
+        else if (p2Stats.score > p1Stats.score) winner = 'p2';
+
+        if (this.mode === 'local') {
+          if (winner === 'p1') this.sessionWins.p1++;
+          if (winner === 'p2') this.sessionWins.p2++;
+        } else if (online.role === 'host') {
+          const wRole = winner === 'p1' ? 'host' : winner === 'p2' ? 'guest' : null;
+          online.reportElimination(p1Stats.score, p1Stats.surviveTime, wRole);
+          if (winner === 'p1') this.sessionWins.p1++;
+          if (winner === 'p2') this.sessionWins.p2++;
+        }
+
+        const titleEl = document.getElementById('result-winner-title');
+        const subEl = document.getElementById('result-subtitle');
+        if (winner === 'p1') {
+          titleEl.textContent = `Победил ${this.players.p1.name}!`;
+          titleEl.className = 'text-2xl sm:text-3xl font-extrabold text-purple-400';
+          subEl.textContent = 'Выжил дольше соперника в этой дуэли';
+        } else if (winner === 'p2') {
+          titleEl.textContent = `Победил ${this.players.p2.name}!`;
+          titleEl.className = 'text-2xl sm:text-3xl font-extrabold text-cyan-400';
+          subEl.textContent = 'Выжил дольше соперника в этой дуэли';
+        } else {
+          titleEl.textContent = 'Боевая ничья!';
+          titleEl.className = 'text-2xl sm:text-3xl font-extrabold text-white';
+          subEl.textContent = 'Оба игрока выбыли одновременно';
+        }
+
+        document.getElementById('res-p1-name').textContent = this.players.p1.name;
+        document.getElementById('res-p1-time').textContent = `${p1Stats.surviveTime.toFixed(1)}s`;
+        document.getElementById('res-p1-score').textContent = Math.floor(p1Stats.score);
+        document.getElementById('res-p1-wins').textContent = this.sessionWins.p1;
+
+        document.getElementById('res-p2-name').textContent = this.players.p2.name;
+        document.getElementById('res-p2-time').textContent = `${p2Stats.surviveTime.toFixed(1)}s`;
+        document.getElementById('res-p2-score').textContent = Math.floor(p2Stats.score);
+        document.getElementById('res-p2-wins').textContent = this.sessionWins.p2;
+
+        const btnRematch = document.getElementById('btn-rematch');
+        if (this.mode === 'online' && online.role !== 'host') {
+          btnRematch.textContent = 'Ожидание хоста...';
+          btnRematch.disabled = true;
+        } else {
+          btnRematch.textContent = '↻ Реванш';
+          btnRematch.disabled = false;
+        }
+
+        document.getElementById('overlay-results').classList.remove('hidden');
+      }
+
+      requestRematch() {
+        if (this.mode === 'local') {
+          this.launchSelectedGame();
+        } else if (online.role === 'host') {
+          online.startMatch();
+        }
+      }
+
+      backToLobby() {
+        this.stopGameLoop();
+        if (this.mode === 'online') {
+          online.returnToLobby();
+        }
+        this.enterLobby(this.mode);
+      }
+
+      stopGameLoop() {
+        clearInterval(this.countdownTimer);
+        if (this.rafId) {
+          cancelAnimationFrame(this.rafId);
+          this.rafId = null;
+        }
+        if (this.mode === 'online') {
+          online.stopStateBroadcast();
+        }
+        this.activeGame = null;
+      }
+
+      returnToHome() {
+        this.stopGameLoop();
+        online.leave();
+        document.getElementById('view-lobby').classList.add('hidden');
+        document.getElementById('view-game').classList.add('hidden');
+        document.getElementById('btn-leave').classList.add('hidden');
+        document.getElementById('view-landing').classList.remove('hidden');
+        document.getElementById('status-text').textContent = 'Готов к игре';
+      }
+    }
+
+    // ==========================================
+    // 6. BASE GAME ARCHITECTURE
+    // ==========================================
+    class BaseGame {
+      constructor(canvas, opts) {
+        this.canvas = canvas;
+        this.ctx = canvas.getContext('2d');
+        this.seed = opts.seed;
+        this.rng = new SeededRandom(opts.seed);
+        this.mode = opts.mode; // 'local' | 'online'
+        this.localRole = opts.localRole; // 'both' | 'host' | 'guest'
+        this.running = false;
+        this.finished = false;
+        this.elapsed = 0;
+
+        const rect = canvas.parentElement.getBoundingClientRect();
+        this.w = rect.width;
+        this.h = rect.height;
+
+        this.p1 = { alive: true, score: 0, surviveTime: 0 };
+        this.p2 = { alive: true, score: 0, surviveTime: 0 };
+      }
+
+      start() {
+        this.running = true;
+      }
+
+      onResize(w, h) {
+        this.w = w;
+        this.h = h;
+      }
+
+      controlsP1() {
+        return this.mode === 'local' || this.localRole === 'host';
+      }
+      controlsP2() {
+        return this.mode === 'local' || this.localRole === 'guest';
+      }
+
+      killPlayer(who) {
+        const p = who === 'p1' ? this.p1 : this.p2;
+        if (!p.alive) return;
+        p.alive = false;
+        p.surviveTime = this.elapsed;
+        sound.crash();
+
+        const badge = document.getElementById(`hud-${who}-badge`);
+        if (badge) {
+          badge.textContent = 'ВЫБЫЛ';
+          badge.className = 'text-[10px] px-1.5 py-0.2 rounded bg-rose-500/20 text-rose-300 font-mono';
+        }
+
+        if (this.mode === 'online') {
+          if ((who === 'p1' && this.localRole === 'host') || (who === 'p2' && this.localRole === 'guest')) {
+            online.reportElimination(p.score, p.surviveTime);
+          }
+        }
+        this.checkRoundEnd();
+      }
+
+      checkRoundEnd() {
+        if (this.finished) return;
+        if (!this.p1.alive && !this.p2.alive) {
+          this.finished = true;
+          this.running = false;
+          setTimeout(() => app.finishRound(this.p1, this.p2), 550);
+        } else if ((!this.p1.alive || !this.p2.alive) && !this.suddenDeathTimeout) {
+          // Give survivor 1.1s victory lap before ending round
+          this.suddenDeathTimeout = setTimeout(() => {
+            if (this.finished) return;
+            if (this.p1.alive) this.p1.surviveTime = this.elapsed;
+            if (this.p2.alive) this.p2.surviveTime = this.elapsed;
+            this.finished = true;
+            this.running = false;
+            app.finishRound(this.p1, this.p2);
+          }, 1100);
+        }
+      }
+
+      updateHUD() {
+        document.getElementById('hud-timer').textContent = `${this.elapsed.toFixed(1)}s`;
+        document.getElementById('hud-p1-score').textContent = Math.floor(this.p1.score);
+        document.getElementById('hud-p2-score').textContent = Math.floor(this.p2.score);
+      }
+
+      drawGridBackground(offsetX = 0) {
+        const ctx = this.ctx;
+        ctx.fillStyle = '#07090e';
+        ctx.fillRect(0, 0, this.w, this.h);
+
+        ctx.strokeStyle = 'rgba(35, 43, 62, 0.35)';
+        ctx.lineWidth = 1;
+        const step = 44;
+        const startX = -(offsetX % step);
+        for (let x = startX; x < this.w; x += step) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, this.h);
+          ctx.stroke();
+        }
+        for (let y = 0; y < this.h; y += step) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(this.w, y);
+          ctx.stroke();
+        }
+      }
+
+      onKeyDown(code) {}
+      onKeyUp(code) {}
+      onPointerAction(e) {}
+      onTouchAction(player, action) {}
+      getNetworkState() { return null; }
+      syncRemoteState(data) {}
+    }
+
+    // ==========================================
+    // GAME 1: FLAPPY DUEL
+    // ==========================================
+    class FlappyDuelGame extends BaseGame {
+      constructor(canvas, opts) {
+        super(canvas, opts);
+        this.p1 = { alive: true, score: 0, surviveTime: 0, y: 0.45, vy: 0 };
+        this.p2 = { alive: true, score: 0, surviveTime: 0, y: 0.52, vy: 0 };
+        this.pipes = [];
+        this.scrollX = 0;
+        this.nextPipeDist = 320;
+        for (let i = 0; i < 6; i++) this.spawnPipe();
+      }
+
+      spawnPipe() {
+        const gapRatio = Math.max(0.23, 0.33 - this.pipes.length * 0.003);
+        const topRatio = this.rng.range(0.14, 0.86 - gapRatio);
+        this.pipes.push({
+          x: this.nextPipeDist,
+          topRatio,
+          gapRatio,
+          passedP1: false,
+          passedP2: false
+        });
+        this.nextPipeDist += this.rng.range(250, 310);
+      }
+
+      flap(who) {
+        const p = who === 'p1' ? this.p1 : this.p2;
+        if (!p.alive) return;
+        p.vy = -0.68;
+        sound.jump();
+      }
+
+      onKeyDown(code) {
+        if (this.mode === 'local') {
+          if (code === 'KeyW' || code === 'Space') this.flap('p1');
+          if (code === 'ArrowUp' || code === 'Enter') this.flap('p2');
+        } else {
+          if (['Space', 'ArrowUp', 'KeyW'].includes(code)) {
+            this.flap(this.localRole === 'host' ? 'p1' : 'p2');
+          }
+        }
+      }
+
+      onPointerAction() {
+        if (this.mode === 'online') {
+          this.flap(this.localRole === 'host' ? 'p1' : 'p2');
+        }
+      }
+
+      onTouchAction(player, action) {
+        if (action === 'action') this.flap(player);
+      }
+
+      getNetworkState() {
+        const me = this.localRole === 'host' ? this.p1 : this.p2;
+        return { y: me.y, vy: me.vy, score: me.score, alive: me.alive };
+      }
+
+      syncRemoteState(data) {
+        if (this.localRole === 'host' && data.guest) {
+          this.p2.y = data.guest.y ?? this.p2.y;
+          this.p2.vy = data.guest.vy ?? this.p2.vy;
+          this.p2.score = data.guest.score ?? this.p2.score;
+          if (data.guest.alive === false && this.p2.alive) this.killPlayer('p2');
+        } else if (this.localRole === 'guest' && data.host) {
+          this.p1.y = data.host.y ?? this.p1.y;
+          this.p1.vy = data.host.vy ?? this.p1.vy;
+          this.p1.score = data.host.score ?? this.p1.score;
+          if (data.host.alive === false && this.p1.alive) this.killPlayer('p1');
+        }
+      }
+
+      update(dt) {
+        if (!this.running) return;
+        this.elapsed += dt;
+        const speed = 210 + Math.min(this.elapsed * 4.5, 160);
+        this.scrollX += speed * dt;
+
+        while (this.nextPipeDist - this.scrollX < this.w + 300) {
+          this.spawnPipe();
+        }
+
+        const gravity = 1.85;
+        const birdX = Math.min(130, this.w * 0.22);
+        const radius = 14;
+        const pipeW = 54;
+
+        ['p1', 'p2'].forEach(who => {
+          const p = this[who];
+          if (!p.alive) return;
+          p.vy += gravity * dt;
+          p.y += p.vy * dt;
+
+          const py = p.y * this.h;
+          const isLocalCtrl = (who === 'p1' && this.controlsP1()) || (who === 'p2' && this.controlsP2());
+
+          if (isLocalCtrl) {
+            if (py - radius < 0 || py + radius > this.h) {
+              this.killPlayer(who);
+              return;
+            }
+          }
+
+          for (const pipe of this.pipes) {
+            const screenX = pipe.x - this.scrollX;
+            const gapTop = pipe.topRatio * this.h;
+            const gapBot = (pipe.topRatio + pipe.gapRatio) * this.h;
+
+            if (isLocalCtrl) {
+              if (birdX + radius - 3 > screenX && birdX - radius + 3 < screenX + pipeW) {
+                if (py - radius + 3 < gapTop || py + radius - 3 > gapBot) {
+                  this.killPlayer(who);
+                  return;
+                }
+              }
+            }
+
+            const passedKey = who === 'p1' ? 'passedP1' : 'passedP2';
+            if (!pipe[passedKey] && screenX + pipeW < birdX) {
+              pipe[passedKey] = true;
+              p.score += 1;
+              if (isLocalCtrl) sound.score();
+            }
+          }
+        });
+
+        this.updateHUD();
+      }
+
+      render() {
+        this.drawGridBackground(this.scrollX * 0.4);
+        const ctx = this.ctx;
+        const pipeW = 54;
+
+        // Draw Pipes
+        for (const pipe of this.pipes) {
+          const sx = pipe.x - this.scrollX;
+          if (sx + pipeW < -20 || sx > this.w + 20) continue;
+          const gapTop = pipe.topRatio * this.h;
+          const gapBot = (pipe.topRatio + pipe.gapRatio) * this.h;
+
+          const grad = ctx.createLinearGradient(sx, 0, sx + pipeW, 0);
+          grad.addColorStop(0, '#1e293b');
+          grad.addColorStop(0.5, '#334155');
+          grad.addColorStop(1, '#0f172a');
+
+          ctx.fillStyle = grad;
+          ctx.strokeStyle = '#6366f1';
+          ctx.lineWidth = 2;
+
+          // Top Pipe
+          ctx.beginPath();
+          ctx.roundRect(sx, -4, pipeW, gapTop + 4, [0, 0, 8, 8]);
+          ctx.fill();
+          ctx.stroke();
+
+          // Bottom Pipe
+          ctx.beginPath();
+          ctx.roundRect(sx, gapBot, pipeW, this.h - gapBot + 4, [8, 8, 0, 0]);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        const birdX = Math.min(130, this.w * 0.22);
+        const drawBird = (p, color, glow, isGhost) => {
+          if (!p.alive) return;
+          const by = p.y * this.h;
+          ctx.save();
+          ctx.globalAlpha = isGhost ? 0.52 : 1;
+          ctx.translate(birdX, by);
+          ctx.rotate(Math.max(-0.45, Math.min(0.6, p.vy * 0.9)));
+
+          ctx.shadowColor = glow;
+          ctx.shadowBlur = isGhost ? 8 : 18;
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.roundRect(-16, -12, 32, 24, 9);
+          ctx.fill();
+
+          // Eye
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(7, -3, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#090b10';
+          ctx.beginPath();
+          ctx.arc(8.5, -3, 2, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Wing
+          ctx.fillStyle = 'rgba(255,255,255,0.45)';
+          ctx.beginPath();
+          ctx.ellipse(-4, 2, 7, 4, -0.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        };
+
+        const p1Ghost = this.mode === 'online' && this.localRole === 'guest';
+        const p2Ghost = this.mode === 'online' && this.localRole === 'host';
+        drawBird(this.p1, '#a855f7', '#a855f7', p1Ghost);
+        drawBird(this.p2, '#22d3ee', '#22d3ee', p2Ghost);
+      }
+    }
+
+    // ==========================================
+    // GAME 2: CYBER RUNNER
+    // ==========================================
+    class CyberRunnerGame extends BaseGame {
+      constructor(canvas, opts) {
+        super(canvas, opts);
+        this.p1 = { alive: true, score: 0, surviveTime: 0, y: 0, vy: 0, duck: false, duckTimer: 0 };
+        this.p2 = { alive: true, score: 0, surviveTime: 0, y: 0, vy: 0, duck: false, duckTimer: 0 };
+        this.obstacles = [];
+        this.scrollX = 0;
+        this.nextObsX = 480;
+        for (let i = 0; i < 6; i++) this.spawnObstacle();
+      }
+
+      spawnObstacle() {
+        const isDrone = this.rng.next() > 0.62;
+        this.obstacles.push({
+          x: this.nextObsX,
+          type: isDrone ? 'drone' : 'spike',
+          w: isDrone ? 44 : 28,
+          h: isDrone ? 26 : 38
+        });
+        this.nextObsX += this.rng.range(260, 420);
+      }
+
+      jump(who) {
+        const p = this[who];
+        if (!p.alive || p.y > 0.01) return;
+        p.vy = 620;
+        p.duck = false;
+        sound.jump();
+      }
+
+      setDuck(who, active) {
+        const p = this[who];
+        if (!p.alive) return;
+        p.duck = active;
+        if (active && p.y > 0) p.vy = -700; // fast drop
+      }
+
+      onKeyDown(code) {
+        if (this.mode === 'local') {
+          if (code === 'KeyW' || code === 'Space') this.jump('p1');
+          if (code === 'KeyS') this.setDuck('p1', true);
+          if (code === 'ArrowUp' || code === 'Enter') this.jump('p2');
+          if (code === 'ArrowDown') this.setDuck('p2', true);
+        } else {
+          const me = this.localRole === 'host' ? 'p1' : 'p2';
+          if (['KeyW', 'ArrowUp', 'Space'].includes(code)) this.jump(me);
+          if (['KeyS', 'ArrowDown'].includes(code)) this.setDuck(me, true);
+        }
+      }
+
+      onKeyUp(code) {
+        if (this.mode === 'local') {
+          if (code === 'KeyS') this.setDuck('p1', false);
+          if (code === 'ArrowDown') this.setDuck('p2', false);
+        } else {
+          const me = this.localRole === 'host' ? 'p1' : 'p2';
+          if (['KeyS', 'ArrowDown'].includes(code)) this.setDuck(me, false);
+        }
+      }
+
+      onPointerAction() {
+        if (this.mode === 'online') {
+          this.jump(this.localRole === 'host' ? 'p1' : 'p2');
+        }
+      }
+
+      onTouchAction(player, action) {
+        if (action === 'up') this.jump(player);
+        if (action === 'down') {
+          this.setDuck(player, true);
+          clearTimeout(this[player].duckTimer);
+          this[player].duckTimer = setTimeout(() => this.setDuck(player, false), 550);
+        }
+      }
+
+      getNetworkState() {
+        const me = this.localRole === 'host' ? this.p1 : this.p2;
+        return { y: me.y, vy: me.vy, duck: me.duck, score: me.score, alive: me.alive };
+      }
+
+      syncRemoteState(data) {
+        const remote = this.localRole === 'host' ? data.guest : data.host;
+        const target = this.localRole === 'host' ? this.p2 : this.p1;
+        if (!remote) return;
+        target.y = remote.y ?? target.y;
+        target.vy = remote.vy ?? target.vy;
+        target.duck = !!remote.duck;
+        target.score = remote.score ?? target.score;
+        if (remote.alive === false && target.alive) {
+          this.killPlayer(this.localRole === 'host' ? 'p2' : 'p1');
+        }
+      }
+
+      update(dt) {
+        if (!this.running) return;
+        this.elapsed += dt;
+        const speed = 340 + Math.min(this.elapsed * 12, 320);
+        this.scrollX += speed * dt;
+
+        while (this.nextObsX - this.scrollX < this.w + 400) {
+          this.spawnObstacle();
+        }
+
+        const groundY = this.h * 0.78;
+        const p1X = Math.min(120, this.w * 0.18);
+        const p2X = p1X + 42;
+
+        ['p1', 'p2'].forEach((who, idx) => {
+          const p = this[who];
+          if (!p.alive) return;
+          p.score += dt * 15;
+          p.vy -= 1750 * dt;
+          p.y = Math.max(0, p.y + p.vy * dt);
+          if (p.y === 0 && p.vy < 0) p.vy = 0;
+
+          const isLocalCtrl = (who === 'p1' && this.controlsP1()) || (who === 'p2' && this.controlsP2());
+          if (!isLocalCtrl) return;
+
+          const px = idx === 0 ? p1X : p2X;
+          const ph = p.duck ? 24 : 46;
+          const pw = 26;
+          const pyTop = groundY - p.y - ph;
+
+          for (const obs of this.obstacles) {
+            const ox = obs.x - this.scrollX;
+            const oyTop = obs.type === 'spike' ? groundY - obs.h : groundY - 62;
+            if (px + pw - 4 > ox && px + 4 < ox + obs.w) {
+              if (pyTop + ph - 4 > oyTop && pyTop + 4 < oyTop + obs.h) {
+                this.killPlayer(who);
+                return;
+              }
+            }
+          }
+        });
+
+        this.updateHUD();
+      }
+
+      render() {
+        this.drawGridBackground(this.scrollX * 0.6);
+        const ctx = this.ctx;
+        const groundY = this.h * 0.78;
+
+        // Neon Floor
+        ctx.strokeStyle = '#8b5cf6';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(0, groundY);
+        ctx.lineTo(this.w, groundY);
+        ctx.stroke();
+
+        // Obstacles
+        for (const obs of this.obstacles) {
+          const ox = obs.x - this.scrollX;
+          if (ox < -60 || ox > this.w + 60) continue;
+          if (obs.type === 'spike') {
+            ctx.fillStyle = '#f43f5e';
+            ctx.shadowColor = '#f43f5e';
+            ctx.shadowBlur = 12;
+            ctx.beginPath();
+            ctx.moveTo(ox, groundY);
+            ctx.lineTo(ox + obs.w / 2, groundY - obs.h);
+            ctx.lineTo(ox + obs.w, groundY);
+            ctx.closePath();
+            ctx.fill();
+            ctx.shadowBlur = 0;
+          } else {
+            const oy = groundY - 62;
+            ctx.fillStyle = '#f59e0b';
+            ctx.shadowColor = '#f59e0b';
+            ctx.shadowBlur = 12;
+            ctx.beginPath();
+            ctx.roundRect(ox, oy, obs.w, obs.h, 8);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+          }
+        }
+
+        const p1X = Math.min(120, this.w * 0.18);
+        const p2X = p1X + 42;
+
+        const drawRunner = (p, x, color, isGhost) => {
+          if (!p.alive) return;
+          const ph = p.duck ? 24 : 46;
+          const pw = 26;
+          const py = groundY - p.y - ph;
+          ctx.save();
+          ctx.globalAlpha = isGhost ? 0.55 : 1;
+          ctx.fillStyle = color;
+          ctx.shadowColor = color;
+          ctx.shadowBlur = 15;
+          ctx.beginPath();
+          ctx.roundRect(x, py, pw, ph, 7);
+          ctx.fill();
+
+          // Visor
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(x + 14, py + 6, 9, 5);
+          ctx.restore();
+        };
+
+        drawRunner(this.p1, p1X, '#a855f7', this.mode === 'online' && this.localRole === 'guest');
+        drawRunner(this.p2, p2X, '#22d3ee', this.mode === 'online' && this.localRole === 'host');
+      }
+    }
+
+    // ==========================================
+    // GAME 3: GRAVITY SWITCH
+    // ==========================================
+    class GravitySwitchGame extends BaseGame {
+      constructor(canvas, opts) {
+        super(canvas, opts);
+        this.p1 = { alive: true, score: 0, surviveTime: 0, y: 0.72, grav: 1 };
+        this.p2 = { alive: true, score: 0, surviveTime: 0, y: 0.28, grav: -1 };
+        this.barriers = [];
+        this.scrollX = 0;
+        this.nextX = 420;
+        for (let i = 0; i < 8; i++) this.spawnBarrier();
+      }
+
+      spawnBarrier() {
+        const onFloor = this.rng.next() > 0.5;
+        this.barriers.push({
+          x: this.nextX,
+          onFloor,
+          w: 32,
+          hRatio: this.rng.range(0.24, 0.34)
+        });
+        this.nextX += this.rng.range(230, 340);
+      }
+
+      flip(who) {
+        const p = this[who];
+        if (!p.alive) return;
+        p.grav *= -1;
+        sound.switchGrav();
+      }
+
+      onKeyDown(code) {
+        if (this.mode === 'local') {
+          if (code === 'KeyW' || code === 'Space') this.flip('p1');
+          if (code === 'ArrowUp' || code === 'Enter') this.flip('p2');
+        } else {
+          if (['KeyW', 'ArrowUp', 'Space'].includes(code)) {
+            this.flip(this.localRole === 'host' ? 'p1' : 'p2');
+          }
+        }
+      }
+
+      onPointerAction() {
+        if (this.mode === 'online') this.flip(this.localRole === 'host' ? 'p1' : 'p2');
+      }
+
+      onTouchAction(player, action) {
+        if (action === 'action') this.flip(player);
+      }
+
+      getNetworkState() {
+        const me = this.localRole === 'host' ? this.p1 : this.p2;
+        return { y: me.y, grav: me.grav, score: me.score, alive: me.alive };
+      }
+
+      syncRemoteState(data) {
+        const remote = this.localRole === 'host' ? data.guest : data.host;
+        const target = this.localRole === 'host' ? this.p2 : this.p1;
+        if (!remote) return;
+        target.y = remote.y ?? target.y;
+        target.grav = remote.grav ?? target.grav;
+        target.score = remote.score ?? target.score;
+        if (remote.alive === false && target.alive) {
+          this.killPlayer(this.localRole === 'host' ? 'p2' : 'p1');
+        }
+      }
+
+      update(dt) {
+        if (!this.running) return;
+        this.elapsed += dt;
+        const speed = 320 + Math.min(this.elapsed * 11, 290);
+        this.scrollX += speed * dt;
+
+        while (this.nextX - this.scrollX < this.w + 400) {
+          this.spawnBarrier();
+        }
+
+        const topLimit = 0.16;
+        const botLimit = 0.84;
+        const p1X = Math.min(130, this.w * 0.2);
+        const p2X = p1X + 44;
+
+        ['p1', 'p2'].forEach((who, idx) => {
+          const p = this[who];
+          if (!p.alive) return;
+          p.score += dt * 15;
+          p.y += p.grav * 2.5 * dt;
+          if (p.y > botLimit) p.y = botLimit;
+          if (p.y < topLimit) p.y = topLimit;
+
+          const isLocalCtrl = (who === 'p1' && this.controlsP1()) || (who === 'p2' && this.controlsP2());
+          if (!isLocalCtrl) return;
+
+          const px = idx === 0 ? p1X : p2X;
+          const py = p.y * this.h;
+          const r = 13;
+
+          for (const b of this.barriers) {
+            const bx = b.x - this.scrollX;
+            const bh = b.hRatio * (this.h * 0.68);
+            const byTop = b.onFloor ? (botLimit * this.h + r - bh) : (topLimit * this.h - r);
+            if (px + r > bx && px - r < bx + b.w) {
+              if (py + r > byTop && py - r < byTop + bh) {
+                this.killPlayer(who);
+                return;
+              }
+            }
+          }
+        });
+
+        this.updateHUD();
+      }
+
+      render() {
+        this.drawGridBackground(this.scrollX * 0.5);
+        const ctx = this.ctx;
+        const topY = 0.16 * this.h - 14;
+        const botY = 0.84 * this.h + 14;
+
+        // Ceiling & Floor rails
+        ctx.fillStyle = '#1e1b4b';
+        ctx.fillRect(0, 0, this.w, topY);
+        ctx.fillRect(0, botY, this.w, this.h - botY);
+
+        ctx.strokeStyle = '#6366f1';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(0, topY); ctx.lineTo(this.w, topY);
+        ctx.moveTo(0, botY); ctx.lineTo(this.w, botY);
+        ctx.stroke();
+
+        // Barriers
+        for (const b of this.barriers) {
+          const bx = b.x - this.scrollX;
+          if (bx < -50 || bx > this.w + 50) continue;
+          const bh = b.hRatio * (this.h * 0.68);
+          const by = b.onFloor ? botY - bh : topY;
+          ctx.fillStyle = '#ec4899';
+          ctx.shadowColor = '#ec4899';
+          ctx.shadowBlur = 12;
+          ctx.beginPath();
+          ctx.roundRect(bx, by, b.w, bh, 6);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+        }
+
+        const p1X = Math.min(130, this.w * 0.2);
+        const p2X = p1X + 44;
+
+        const drawOrb = (p, x, color, isGhost) => {
+          if (!p.alive) return;
+          const py = p.y * this.h;
+          ctx.save();
+          ctx.globalAlpha = isGhost ? 0.55 : 1;
+          ctx.fillStyle = color;
+          ctx.shadowColor = color;
+          ctx.shadowBlur = 16;
+          ctx.beginPath();
+          ctx.roundRect(x - 13, py - 13, 26, 26, 7);
+          ctx.fill();
+
+          // Direction arrow inside
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          if (p.grav > 0) {
+            ctx.moveTo(x - 5, py - 2); ctx.lineTo(x + 5, py - 2); ctx.lineTo(x, py + 5);
+          } else {
+            ctx.moveTo(x - 5, py + 2); ctx.lineTo(x + 5, py + 2); ctx.lineTo(x, py - 5);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        };
+
+        drawOrb(this.p1, p1X, '#a855f7', this.mode === 'online' && this.localRole === 'guest');
+        drawOrb(this.p2, p2X, '#22d3ee', this.mode === 'online' && this.localRole === 'host');
+      }
+    }
+
+    // ==========================================
+    // GAME 4: ASTEROID DODGE
+    // ==========================================
+    class AsteroidDodgeGame extends BaseGame {
+      constructor(canvas, opts) {
+        super(canvas, opts);
+        this.p1 = { alive: true, score: 0, surviveTime: 0, x: 0.38, vx: 0 };
+        this.p2 = { alive: true, score: 0, surviveTime: 0, x: 0.62, vx: 0 };
+        this.asteroids = [];
+        this.spawnTimer = 0;
+      }
+
+      spawnAsteroid() {
+        const radius = this.rng.range(16, 36);
+        this.asteroids.push({
+          xRatio: this.rng.range(0.05, 0.95),
+          y: -40,
+          r: radius,
+          vy: this.rng.range(240, 390) + Math.min(this.elapsed * 10, 260),
+          rot: this.rng.range(0, Math.PI * 2),
+          vrot: this.rng.range(-2.5, 2.5)
+        });
+      }
+
+      onTouchAction(player, action) {
+        const p = this[player];
+        if (!p.alive) return;
+        const step = action === 'left' ? -0.09 : 0.09;
+        p.x = Math.max(0.05, Math.min(0.95, p.x + step));
+      }
+
+      getNetworkState() {
+        const me = this.localRole === 'host' ? this.p1 : this.p2;
+        return { x: me.x, score: me.score, alive: me.alive };
+      }
+
+      syncRemoteState(data) {
+        const remote = this.localRole === 'host' ? data.guest : data.host;
+        const target = this.localRole === 'host' ? this.p2 : this.p1;
+        if (!remote) return;
+        target.x = remote.x ?? target.x;
+        target.score = remote.score ?? target.score;
+        if (remote.alive === false && target.alive) {
+          this.killPlayer(this.localRole === 'host' ? 'p2' : 'p1');
+        }
+      }
+
+      update(dt) {
+        if (!this.running) return;
+        this.elapsed += dt;
+
+        // Movement input
+        const moveSpeed = 0.85;
+        if (this.mode === 'local') {
+          if (app.keys['KeyA']) this.p1.x -= moveSpeed * dt;
+          if (app.keys['KeyD']) this.p1.x += moveSpeed * dt;
+          if (app.keys['ArrowLeft']) this.p2.x -= moveSpeed * dt;
+          if (app.keys['ArrowRight']) this.p2.x += moveSpeed * dt;
+        } else {
+          const me = this.localRole === 'host' ? this.p1 : this.p2;
+          if (app.keys['KeyA'] || app.keys['ArrowLeft']) me.x -= moveSpeed * dt;
+          if (app.keys['KeyD'] || app.keys['ArrowRight']) me.x += moveSpeed * dt;
+        }
+        this.p1.x = Math.max(0.04, Math.min(0.96, this.p1.x));
+        this.p2.x = Math.max(0.04, Math.min(0.96, this.p2.x));
+
+        // Spawn rate accelerates
+        const interval = Math.max(0.14, 0.42 - this.elapsed * 0.008);
+        this.spawnTimer += dt;
+        while (this.spawnTimer >= interval) {
+          this.spawnTimer -= interval;
+          this.spawnAsteroid();
+        }
+
+        const shipY = this.h - 46;
+        const shipR = 14;
+
+        for (let i = this.asteroids.length - 1; i >= 0; i--) {
+          const a = this.asteroids[i];
+          a.y += a.vy * dt;
+          a.rot += a.vrot * dt;
+
+          const ax = a.xRatio * this.w;
+
+          ['p1', 'p2'].forEach(who => {
+            const p = this[who];
+            if (!p.alive) return;
+            const isLocalCtrl = (who === 'p1' && this.controlsP1()) || (who === 'p2' && this.controlsP2());
+            if (!isLocalCtrl) return;
+
+            const px = p.x * this.w;
+            const dist = Math.hypot(px - ax, shipY - a.y);
+            if (dist < shipR + a.r - 4) {
+              this.killPlayer(who);
+            }
+          });
+
+          if (a.y - a.r > this.h + 40) {
+            this.asteroids.splice(i, 1);
+            if (this.p1.alive) this.p1.score += 1;
+            if (this.p2.alive) this.p2.score += 1;
+          }
+        }
+
+        this.updateHUD();
+      }
+
+      render() {
+        this.drawGridBackground(0);
+        const ctx = this.ctx;
+
+        // Asteroids
+        for (const a of this.asteroids) {
+          const ax = a.xRatio * this.w;
+          ctx.save();
+          ctx.translate(ax, a.y);
+          ctx.rotate(a.rot);
+          ctx.fillStyle = '#1e293b';
+          ctx.strokeStyle = '#f59e0b';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          const sides = 7;
+          for (let i = 0; i < sides; i++) {
+            const ang = (i / sides) * Math.PI * 2;
+            const rad = a.r * (i % 2 === 0 ? 1 : 0.82);
+            if (i === 0) ctx.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+            else ctx.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        const shipY = this.h - 46;
+        const drawShip = (p, color, isGhost) => {
+          if (!p.alive) return;
+          const sx = p.x * this.w;
+          ctx.save();
+          ctx.globalAlpha = isGhost ? 0.55 : 1;
+          ctx.fillStyle = color;
+          ctx.shadowColor = color;
+          ctx.shadowBlur = 16;
+          ctx.beginPath();
+          ctx.moveTo(sx, shipY - 18);
+          ctx.lineTo(sx - 15, shipY + 14);
+          ctx.lineTo(sx, shipY + 8);
+          ctx.lineTo(sx + 15, shipY + 14);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        };
+
+        drawShip(this.p1, '#a855f7', this.mode === 'online' && this.localRole === 'guest');
+        drawShip(this.p2, '#22d3ee', this.mode === 'online' && this.localRole === 'host');
+      }
+    }
+
+    // ==========================================
+    // GAME 5: NEON SNAKE SURVIVAL
+    // ==========================================
+    class NeonSnakeGame extends BaseGame {
+      constructor(canvas, opts) {
+        super(canvas, opts);
+        this.cols = 34;
+        this.rows = 22;
+        this.stepTimer = 0;
+
+        this.p1 = {
+          alive: true, score: 0, surviveTime: 0,
+          dir: { x: 1, y: 0 }, nextDir: { x: 1, y: 0 },
+          body: [{ x: 7, y: 11 }, { x: 6, y: 11 }, { x: 5, y: 11 }]
+        };
+        this.p2 = {
+          alive: true, score: 0, surviveTime: 0,
+          dir: { x: -1, y: 0 }, nextDir: { x: -1, y: 0 },
+          body: [{ x: 26, y: 11 }, { x: 27, y: 11 }, { x: 28, y: 11 }]
+        };
+        this.foods = [];
+        for (let i = 0; i < 4; i++) this.spawnFood();
+      }
+
+      spawnFood() {
+        for (let tries = 0; tries < 40; tries++) {
+          const fx = Math.floor(this.rng.range(1, this.cols - 1));
+          const fy = Math.floor(this.rng.range(1, this.rows - 1));
+          const occupied = [...this.p1.body, ...this.p2.body, ...this.foods].some(c => c.x === fx && c.y === fy);
+          if (!occupied) {
+            this.foods.push({ x: fx, y: fy });
+            return;
+          }
+        }
+      }
+
+      setDir(who, dx, dy) {
+        const p = this[who];
+        if (!p.alive) return;
+        if (p.dir.x + dx === 0 && p.dir.y + dy === 0) return; // prevent 180 turn
+        p.nextDir = { x: dx, y: dy };
+      }
+
+      onKeyDown(code) {
+        if (this.mode === 'local') {
+          if (code === 'KeyW') this.setDir('p1', 0, -1);
+          if (code === 'KeyS') this.setDir('p1', 0, 1);
+          if (code === 'KeyA') this.setDir('p1', -1, 0);
+          if (code === 'KeyD') this.setDir('p1', 1, 0);
+
+          if (code === 'ArrowUp') this.setDir('p2', 0, -1);
+          if (code === 'ArrowDown') this.setDir('p2', 0, 1);
+          if (code === 'ArrowLeft') this.setDir('p2', -1, 0);
+          if (code === 'ArrowRight') this.setDir('p2', 1, 0);
+        } else {
+          const me = this.localRole === 'host' ? 'p1' : 'p2';
+          if (code === 'KeyW' || code === 'ArrowUp') this.setDir(me, 0, -1);
+          if (code === 'KeyS' || code === 'ArrowDown') this.setDir(me, 0, 1);
+          if (code === 'KeyA' || code === 'ArrowLeft') this.setDir(me, -1, 0);
+          if (code === 'KeyD' || code === 'ArrowRight') this.setDir(me, 1, 0);
+        }
+      }
+
+      onTouchAction(player, action) {
+        if (action === 'up') this.setDir(player, 0, -1);
+        if (action === 'down') this.setDir(player, 0, 1);
+        if (action === 'left') this.setDir(player, -1, 0);
+        if (action === 'right') this.setDir(player, 1, 0);
+      }
+
+      getNetworkState() {
+        const me = this.localRole === 'host' ? this.p1 : this.p2;
+        return {
+          snakeBody: JSON.stringify(me.body),
+          score: me.score,
+          alive: me.alive
+        };
+      }
+
+      syncRemoteState(data) {
+        const remote = this.localRole === 'host' ? data.guest : data.host;
+        const target = this.localRole === 'host' ? this.p2 : this.p1;
+        if (!remote) return;
+        if (remote.snakeBody) {
+          try { target.body = JSON.parse(remote.snakeBody); } catch (e) {}
+        }
+        target.score = remote.score ?? target.score;
+        if (remote.alive === false && target.alive) {
+          this.killPlayer(this.localRole === 'host' ? 'p2' : 'p1');
+        }
+      }
+
+      update(dt) {
+        if (!this.running) return;
+        this.elapsed += dt;
+        const stepInterval = Math.max(0.075, 0.135 - this.elapsed * 0.0012);
+        this.stepTimer += dt;
+
+        while (this.stepTimer >= stepInterval) {
+          this.stepTimer -= stepInterval;
+          this.stepSnakes();
+        }
+        this.updateHUD();
+      }
+
+      stepSnakes() {
+        ['p1', 'p2'].forEach(who => {
+          const p = this[who];
+          const other = who === 'p1' ? this.p2 : this.p1;
+          if (!p.alive) return;
+
+          const isLocalCtrl = (who === 'p1' && this.controlsP1()) || (who === 'p2' && this.controlsP2());
+          if (!isLocalCtrl) return;
+
+          p.dir = { ...p.nextDir };
+          const head = p.body[0];
+          const nx = head.x + p.dir.x;
+          const ny = head.y + p.dir.y;
+
+          // Wall collision
+          if (nx < 0 || nx >= this.cols || ny < 0 || ny >= this.rows) {
+            this.killPlayer(who);
+            return;
+          }
+
+          // Self or opponent body collision
+          const hitSelf = p.body.some(seg => seg.x === nx && seg.y === ny);
+          const hitOther = other.alive && other.body.some(seg => seg.x === nx && seg.y === ny);
+          if (hitSelf || hitOther) {
+            this.killPlayer(who);
+            return;
+          }
+
+          p.body.unshift({ x: nx, y: ny });
+
+          // Check food
+          const foodIdx = this.foods.findIndex(f => f.x === nx && f.y === ny);
+          if (foodIdx !== -1) {
+            p.score += 10;
+            sound.score();
+            this.foods.splice(foodIdx, 1);
+            this.spawnFood();
+          } else {
+            p.body.pop();
+            p.score += 0.2;
+          }
+        });
+      }
+
+      render() {
+        const ctx = this.ctx;
+        ctx.fillStyle = '#07090e';
+        ctx.fillRect(0, 0, this.w, this.h);
+
+        const cellSize = Math.floor(Math.min((this.w - 24) / this.cols, (this.h - 24) / this.rows));
+        const boardW = cellSize * this.cols;
+        const boardH = cellSize * this.rows;
+        const ox = Math.floor((this.w - boardW) / 2);
+        const oy = Math.floor((this.h - boardH) / 2);
+
+        // Arena Border & Grid
+        ctx.fillStyle = '#0c101b';
+        ctx.fillRect(ox, oy, boardW, boardH);
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(ox, oy, boardW, boardH);
+
+        ctx.strokeStyle = 'rgba(35, 43, 62, 0.35)';
+        ctx.lineWidth = 1;
+        for (let c = 1; c < this.cols; c++) {
+          ctx.beginPath();
+          ctx.moveTo(ox + c * cellSize, oy);
+          ctx.lineTo(ox + c * cellSize, oy + boardH);
+          ctx.stroke();
+        }
+        for (let r = 1; r < this.rows; r++) {
+          ctx.beginPath();
+          ctx.moveTo(ox, oy + r * cellSize);
+          ctx.lineTo(ox + boardW, oy + r * cellSize);
+          ctx.stroke();
+        }
+
+        // Foods
+        for (const f of this.foods) {
+          ctx.fillStyle = '#10b981';
+          ctx.shadowColor = '#10b981';
+          ctx.shadowBlur = 12;
+          ctx.beginPath();
+          ctx.arc(ox + (f.x + 0.5) * cellSize, oy + (f.y + 0.5) * cellSize, cellSize * 0.34, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+        }
+
+        const drawSnake = (p, headColor, bodyColor) => {
+          if (!p.alive) return;
+          p.body.forEach((seg, idx) => {
+            ctx.fillStyle = idx === 0 ? headColor : bodyColor;
+            ctx.beginPath();
+            ctx.roundRect(
+              ox + seg.x * cellSize + 1.5,
+              oy + seg.y * cellSize + 1.5,
+              cellSize - 3,
+              cellSize - 3,
+              idx === 0 ? 6 : 4
+            );
+            ctx.fill();
+          });
+        };
+
+        drawSnake(this.p1, '#c084fc', '#9333ea');
+        drawSnake(this.p2, '#67e8f9', '#0891b2');
+      }
+    }
+
+    // ==========================================
+    // GAME 6: STACK TOWER RUSH
+    // ==========================================
+    class StackTowerGame extends BaseGame {
+      constructor(canvas, opts) {
+        super(canvas, opts);
+        this.p1 = this.createTowerState();
+        this.p2 = this.createTowerState();
+      }
+
+      createTowerState() {
+        return {
+          alive: true,
+          score: 0,
+          surviveTime: 0,
+          blocks: [{ x: 0.25, w: 0.5 }],
+          curr: { x: 0.0, w: 0.5, dir: 1, speed: 0.72 }
+        };
+      }
+
+      dropBlock(who) {
+        const p = this[who];
+        if (!p.alive) return;
+        const prev = p.blocks[p.blocks.length - 1];
+        const curr = p.curr;
+
+        const leftOverlap = Math.max(prev.x, curr.x);
+        const rightOverlap = Math.min(prev.x + prev.w, curr.x + curr.w);
+        const overlapW = rightOverlap - leftOverlap;
+
+        if (overlapW <= 0.015) {
+          this.killPlayer(who);
+          return;
+        }
+
+        // Snap if super close (perfect bonus)
+        const isPerfect = Math.abs(curr.x - prev.x) < 0.025;
+        const placedX = isPerfect ? prev.x : leftOverlap;
+        const placedW = isPerfect ? prev.w : overlapW;
+
+        p.blocks.push({ x: placedX, w: placedW });
+        p.score += isPerfect ? 2 : 1;
+        sound.score();
+
+        const nextSpeed = Math.min(1.65, 0.72 + p.blocks.length * 0.032);
+        const startLeft = p.blocks.length % 2 === 0;
+        p.curr = {
+          x: startLeft ? 0 : 1 - placedW,
+          w: placedW,
+          dir: startLeft ? 1 : -1,
+          speed: nextSpeed
+        };
+      }
+
+      onKeyDown(code) {
+        if (this.mode === 'local') {
+          if (code === 'KeyW' || code === 'Space') this.dropBlock('p1');
+          if (code === 'ArrowUp' || code === 'Enter') this.dropBlock('p2');
+        } else {
+          if (['KeyW', 'ArrowUp', 'Space'].includes(code)) {
+            this.dropBlock(this.localRole === 'host' ? 'p1' : 'p2');
+          }
+        }
+      }
+
+      onPointerAction() {
+        if (this.mode === 'online') this.dropBlock(this.localRole === 'host' ? 'p1' : 'p2');
+      }
+
+      onTouchAction(player, action) {
+        if (action === 'action') this.dropBlock(player);
+      }
+
+      getNetworkState() {
+        const me = this.localRole === 'host' ? this.p1 : this.p2;
+        return {
+          stackBlocks: JSON.stringify(me.blocks.slice(-14)),
+          x: me.curr.x,
+          score: me.score,
+          alive: me.alive
+        };
+      }
+
+      syncRemoteState(data) {
+        const remote = this.localRole === 'host' ? data.guest : data.host;
+        const target = this.localRole === 'host' ? this.p2 : this.p1;
+        if (!remote) return;
+        if (remote.stackBlocks) {
+          try {
+            const parsed = JSON.parse(remote.stackBlocks);
+            if (Array.isArray(parsed) && parsed.length) {
+              target.blocks = parsed;
+              target.curr.w = parsed[parsed.length - 1].w;
+            }
+          } catch (e) {}
+        }
+        if (typeof remote.x === 'number') target.curr.x = remote.x;
+        target.score = remote.score ?? target.score;
+        if (remote.alive === false && target.alive) {
+          this.killPlayer(this.localRole === 'host' ? 'p2' : 'p1');
+        }
+      }
+
+      update(dt) {
+        if (!this.running) return;
+        this.elapsed += dt;
+
+        ['p1', 'p2'].forEach(who => {
+          const p = this[who];
+          if (!p.alive) return;
+          const c = p.curr;
+          c.x += c.dir * c.speed * dt;
+          if (c.x + c.w >= 1) {
+            c.x = 1 - c.w;
+            c.dir = -1;
+          } else if (c.x <= 0) {
+            c.x = 0;
+            c.dir = 1;
+          }
+        });
+
+        this.updateHUD();
+      }
+
+      render() {
+        this.drawGridBackground(0);
+        const ctx = this.ctx;
+
+        // Center divider
+        ctx.strokeStyle = '#232b3e';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(this.w / 2, 0);
+        ctx.lineTo(this.w / 2, this.h);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const drawTower = (p, areaX, areaW, primary, secondary, label) => {
+          const pad = Math.min(28, areaW * 0.08);
+          const innerW = areaW - pad * 2;
+          const baseX = areaX + pad;
+          const blockH = 22;
+          const visibleCount = Math.min(p.blocks.length, 13);
+          const startIdx = p.blocks.length - visibleCount;
+          const floorY = this.h - 36;
+
+          // Label
+          ctx.fillStyle = 'rgba(148, 163, 184, 0.55)';
+          ctx.font = '600 12px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(`${label} • Высота: ${p.blocks.length - 1}`, areaX + areaW / 2, 26);
+
+          // Placed blocks
+          for (let i = startIdx; i < p.blocks.length; i++) {
+            const b = p.blocks[i];
+            const stackPos = i - startIdx;
+            const by = floorY - (stackPos + 1) * blockH;
+            ctx.fillStyle = i === p.blocks.length - 1 ? primary : secondary;
+            ctx.strokeStyle = '#090b10';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.roundRect(baseX + b.x * innerW, by, b.w * innerW, blockH - 2, 5);
+            ctx.fill();
+            ctx.stroke();
+          }
+
+          // Active moving block
+          if (p.alive) {
+            const cy = floorY - (visibleCount + 1) * blockH;
+            ctx.fillStyle = '#ffffff';
+            ctx.shadowColor = primary;
+            ctx.shadowBlur = 14;
+            ctx.beginPath();
+            ctx.roundRect(baseX + p.curr.x * innerW, cy, p.curr.w * innerW, blockH - 2, 5);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+          }
+        };
+
+        drawTower(this.p1, 0, this.w / 2, '#a855f7', '#6b21a8', app.players.p1.name);
+        drawTower(this.p2, this.w / 2, this.w / 2, '#22d3ee', '#0e7490', app.players.p2.name);
+      }
+    }
+
+    const GAME_CLASSES = {
+      flappy: FlappyDuelGame,
+      runner: CyberRunnerGame,
+      gravity: GravitySwitchGame,
+      asteroid: AsteroidDodgeGame,
+      snake: NeonSnakeGame,
+      stack: StackTowerGame
+    };
+
+    window.app = new DuelPortal();
+  </script>
+</body>
+</html>
